@@ -57,20 +57,24 @@ module.exports = class ChatGPTDil extends Plugin {
       if (/^---\r?\n[\s\S]*?^chatgpt_dil_generated: true\s*$/m.test(original)) return;
       const sourceHash = hash(original);
       const prev = this.data.imports[file.path];
-      if (prev?.sourceHash === sourceHash) {
+      if (prev?.sourceHash === sourceHash && prev.formatVersion === 2) {
         const existing = this.app.vault.getAbstractFileByPath(prev.output);
         if (existing instanceof TFile) { if (open) await this.app.workspace.getLeaf(false).openFile(existing, {state:{mode:'preview'}}); return existing; }
       }
       const result = convertMarkdown(original);
-      if (!result.blocks) { if (explicit) new Notice('未发现未转换的 DIL 图表。已转换的 chatgpt-dil 代码块可直接查看。'); return; }
+      if (!result.blocks && !result.transformed) { if (explicit) new Notice('未发现未转换的 DIL 图表。已转换的 chatgpt-dil 代码块可直接查看。'); return; }
       let markdown = result.markdown;
       // Some exporters include attachment names only. Embed an image only when
       // its actual local file exists next to the note, avoiding broken guesses.
+      let missingAttachments=0;
       markdown = markdown.replace(/^(> ?)?(?:📎 )?Attachment: (.+?\.(?:png|jpe?g|gif|webp|svg)) \([^\n]*\)\s*$/gim, (line, quote, name) => {
         const dest = this.app.vault.getAbstractFileByPath(normalizePath((file.parent?.path || '') + '/' + name));
+        if (!(dest instanceof TFile)) missingAttachments++;
         return dest instanceof TFile ? line + '\n\n![[' + name + ']]\n' : line;
       });
-      const content = `---\nchatgpt_dil_generated: true\nchatgpt_dil_source: ${JSON.stringify(file.path)}\n---\n\n> [!info] ChatGPT 本地交互归档\n> 已识别 ${result.blocks} 个 DIL 图块。原始 Markdown 保留在 [[${file.path.replace(/\.md$/,'')}]]；兼容渲染的外观可能与官网不同。\n\n` + markdown;
+      const imagePlaceholders=(original.match(/🖼️\s*\[Image\]/g)||[]).length;
+      const warning=missingAttachments||imagePlaceholders ? `> [!warning] 图片未完整导出\n> 发现 ${missingAttachments} 个缺少本地文件的图片附件、${imagePlaceholders} 个仅有占位标记的生成图片。Markdown 没有携带实际图像，请另行下载；这些图片尚未恢复。\n\n` : '';
+      const content = `---\nchatgpt_dil_generated: true\nchatgpt_dil_source: ${JSON.stringify(file.path)}\n---\n\n> [!info] ChatGPT 本地交互归档\n> 已识别 ${result.blocks} 个 DIL 图块。原始 Markdown 保留在 [[${file.path.replace(/\.md$/,'')}]]；兼容渲染的外观可能与官网不同。\n\n` + warning + markdown;
       let output;
       const existing = prev && this.app.vault.getAbstractFileByPath(prev.output);
       if (existing instanceof TFile && hash(await this.app.vault.read(existing)) === prev.outputHash) {
@@ -81,7 +85,7 @@ module.exports = class ChatGPTDil extends Plugin {
         while (this.app.vault.getAbstractFileByPath(name)) name = stem + ' ' + n++ + '.md';
         output = await this.app.vault.create(normalizePath(name), content);
       }
-      this.data.imports[file.path] = {sourceHash, output: output.path, outputHash: hash(content)};
+      this.data.imports[file.path] = {sourceHash, output: output.path, outputHash: hash(content), formatVersion:2};
       await this.persist();
       new Notice(`已识别 ${result.blocks} 个 DIL 图块：${output.basename}`);
       if (open) await this.app.workspace.getLeaf(false).openFile(output, {state:{mode:'preview'}});
@@ -112,26 +116,38 @@ module.exports = class ChatGPTDil extends Plugin {
   }
 
   renderBlock(source, el, ctx) {
-    const key = hash(source), token = crypto.randomBytes(16).toString('hex');
+    const key = hash(source), token = crypto.randomBytes(16).toString('hex'), missing = new Set();
     const frame = el.createEl('iframe', {cls:'chatgpt-dil-frame', attr:{sandbox:'allow-scripts',title:'ChatGPT 离线交互图',referrerpolicy:'no-referrer'}});
     const status = el.createEl('div', {cls:'chatgpt-dil-status', text:'正在本地渲染交互图…'});
     const handler = e => {
       const m = e.data;
       if (e.source !== frame.contentWindow || m?.channel !== 'obsidian-chatgpt-dil' || m.token !== token) return;
       if (m.type === 'height' && Number.isFinite(m.height)) frame.style.height = Math.min(5000, Math.max(60, m.height + 6)) + 'px';
-      if (m.type === 'ready') status.hidden = true;
+      if (m.type === 'ready') status.hidden = missing.size === 0;
       if (m.type === 'state' && m.state && typeof m.state === 'object') {
         this.data.states[key] = m.state;
         clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => { void this.persist().catch(e=>console.error(e)); }, 400);
       }
-      if (m.type === 'missing') { status.hidden=false; status.textContent='尚不支持的组件：' + m.tag + '。源码仍保留在代码块中。'; }
+      if (m.type === 'missing') { missing.add(m.tag); status.hidden=false; status.textContent='尚不支持的组件：' + [...missing].join('、') + '。源码仍保留在代码块中。'; }
       if (m.type === 'error') { status.hidden=false; status.className='chatgpt-dil-error'; status.textContent='渲染失败：' + m.message; }
     };
     window.addEventListener('message', handler);
-    class Lifetime extends MarkdownRenderChild { onunload() { window.removeEventListener('message', handler); frame.remove(); } }
+    let active=false, releaseTimer;
+    const observer=new IntersectionObserver(entries=>{
+      for (const entry of entries) {
+        clearTimeout(releaseTimer);
+        if (entry.isIntersecting && !active) {
+          active=true;status.hidden=false;status.textContent='正在本地渲染交互图…';
+          try { frame.srcdoc=frameHtml(source, this.data.states[key], token); }
+          catch(e) { status.textContent='无法编译图表：'+e.message;status.className='chatgpt-dil-error'; }
+        } else if (!entry.isIntersecting && active) {
+          releaseTimer=setTimeout(()=>{frame.srcdoc='';active=false;status.hidden=true;},1500);
+        }
+      }
+    },{rootMargin:'500px'});
+    observer.observe(el);
+    class Lifetime extends MarkdownRenderChild { onunload() { clearTimeout(releaseTimer);observer.disconnect();window.removeEventListener('message', handler); frame.remove(); } }
     ctx.addChild(new Lifetime(el));
-    try { frame.srcdoc = frameHtml(source, this.data.states[key], token); }
-    catch (e) { status.textContent='无法编译图表：' + e.message; status.className='chatgpt-dil-error'; }
   }
 
   onunload() {

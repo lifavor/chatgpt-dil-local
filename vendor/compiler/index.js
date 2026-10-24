@@ -34,6 +34,18 @@ const { INTRINSIC, resolutionId } = require('./components');
 const PROTOCOL_VERSION = 1;
 const SAFE_PRELUDE = 'function __dilSafe(evaluate,failureValue){try{return evaluate()}catch{return failureValue}}';
 
+// Body declarations can occur inside layout elements, not just beside them.
+// Keep document order so dependent values follow their state declarations.
+function bodyStatements(nodes, out = []) {
+  for (const node of nodes) {
+    if (node.type === 'stmt') out.push(node);
+    if (node.children) bodyStatements(node.children, out);
+    if (node.body) bodyStatements(node.body, out);
+    if (node.branches) for (const branch of node.branches) bodyStatements(branch.body, out);
+  }
+  return out;
+}
+
 /** `clean`, or `code×n` pairs — the one-line form the UI shows. */
 function summarize(diagnostics) {
   if (!diagnostics.length) return 'clean';
@@ -50,12 +62,12 @@ function compile(source, options = {}) {
   // the original markdown, which is what a non-sandbox client should show anyway.
   const lowered = lowerMarkdown(nodes);
   const { tree, constants, components, shimSources, resolutions, invalid } = createGenerator().generate(lowered);
-  const declared = nodes.filter((n) => n.type === 'stmt').flatMap((n) => splitStatements(n.code));
+  const stmtNodes = bodyStatements(nodes);
+  const declared = stmtNodes.flatMap((n) => splitStatements(n.code));
   // Repairs for common model mistakes; each is reported next to the parse diagnostics.
   const implicit = repairUndeclaredState(nodes, declared.filter((c) => isStatement(rewriteStatement(c))));
   // A statement that does not parse is dropped (its names then fall to
   // implicit-state repair or to the per-element guards) rather than failing the program.
-  const stmtNodes = nodes.filter((n) => n.type === 'stmt');
   const dropped = [];
   const valid = declared.filter((code) => {
     if (isStatement(rewriteStatement(code))) return true;

@@ -1,0 +1,20 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const {compile}=require('../vendor/compiler');
+function treeOfSynthetic(source) {
+  const c=compile(source);let tree;
+  const DIL={useConstants:()=>c.constants,useAppData:f=>f(c.appData),useState:v=>[v,()=>{}],jsx:(tag,props,...children)=>typeof tag==='function'?tag(props):{tag,props,children},render:t=>{tree=t;}};
+  vm.runInNewContext(c.code,{DIL,__dil:DIL});return {c,tree};
+}
+test('nested state and derived values retain their authored initial output',()=>{
+  const {c,tree}=treeOfSynthetic('<box>{@body const [p,setP]=DIL.useState(0.3)}{@body const loss=-Math.log(p)}<text>{p.toFixed(2)}</text><text>{loss.toFixed(3)}</text></box>');
+  assert.equal(c.diagnostics.length,0);assert.deepEqual(c.stateKeys,['p']);
+  assert.match(JSON.stringify(tree),/0.30/);assert.match(JSON.stringify(tree),/1.204/);
+});
+test('LaTeX braces in a layout become actual equations, including inline mode',()=>{
+  const {c,tree}=treeOfSynthetic('<box>\\[H_{\\text{out}}=\\frac{8-3}{1}+1=6\\] and \\(x_{i}\\)</box>');
+  assert.equal(c.diagnostics.length,0);const children=tree.children.filter(x=>x?.tag==='math');
+  assert.equal(children.length,2);assert.equal(children[0].props.inline,false);assert.equal(children[1].props.inline,true);
+  assert.equal(children[0].props.value,'H_{\\text{out}}=\\frac{8-3}{1}+1=6');
+});

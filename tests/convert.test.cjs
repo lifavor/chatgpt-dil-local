@@ -38,3 +38,7 @@ test('sibling state statements stay with their own next component',()=>{
   assert.match(blocks[0],/const \[x/);assert.doesNotMatch(blocks[0],/const \[y/);
   assert.match(blocks[1],/const \[y/);
 });
+test('document wrappers preserve text; unsupported host widgets retain visible fenced source',()=>{
+  const source='<WritingBlock id="a" variant="document"># Full document\n\nText with `code`.</WritingBlock>\n<Graph expressions={[]}/>';
+  const r=convertMarkdown(source);assert.match(r.markdown,/# Full document/);assert.doesNotMatch(r.markdown,/<WritingBlock/);assert.match(r.markdown,/```chatgpt-dil\n<Graph/);
+});

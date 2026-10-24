@@ -11,14 +11,14 @@ FACTORIES.math = (props) => {
   update(props);
   return { node, update };
 };
-for (const tag of ['svg', 'line', 'rect', 'circle', 'path', 'g', 'polyline', 'polygon', 'ellipse']) {
+for (const tag of ['svg', 'line', 'rect', 'circle', 'path', 'g', 'polyline', 'polygon', 'ellipse', 'defs', 'linearGradient', 'radialGradient', 'stop', 'pattern', 'clipPath', 'mask']) {
   FACTORIES[tag] = (props) => {
     const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
     function update(p) {
       node.setAttribute('data-d-component', tag);
       for (const [key, value] of Object.entries(p)) {
         if (value == null || /^on/i.test(key) || key.startsWith('__') || ['href', 'src', 'style'].includes(key)) continue;
-        const attr = ['viewBox', 'preserveAspectRatio'].includes(key) ? key : key.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
+        const attr = ['viewBox', 'preserveAspectRatio', 'gradientUnits', 'gradientTransform', 'patternUnits', 'patternContentUnits', 'patternTransform', 'clipPathUnits', 'maskUnits', 'maskContentUnits'].includes(key) ? key : key.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
         node.setAttribute(attr, String(value));
       }
     }
@@ -26,6 +26,7 @@ for (const tag of ['svg', 'line', 'rect', 'circle', 'path', 'g', 'polyline', 'po
     return { node, update };
   };
 }
+FACTORIES.col = FACTORIES.column;
 const textFactory = FACTORIES.text;
 FACTORIES.text = (props) => {
   if (props.x != null || props.y != null) {

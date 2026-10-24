@@ -76,6 +76,23 @@ function parseNodes(ctx, closeTag) {
     const c = src[ctx.i];
     const next = src[ctx.i + 1];
 
+    // LaTeX braces are not DIL expressions. Preserve an equation as a math
+    // primitive before the JSX-like expression parser sees its braces.
+    if (closeTag && c === '\\' && (next === '[' || next === '(')) {
+      const close = next === '[' ? '\\]' : '\\)';
+      const end = src.indexOf(close, ctx.i + 2);
+      if (end >= 0) {
+        const pos = ctx.i;
+        flushText(pos);
+        nodes.push({type:'element',name:'math',attrs:[
+          {name:'value',kind:'string',value:src.slice(pos+2,end).trim(),pos},
+          {name:'inline',kind:'expr',value:String(next==='('),pos}
+        ],children:[],pos,end:end+2,closed:true});
+        ctx.i=end+2;
+        continue;
+      }
+    }
+
     if (closeTag && c === '<' && next === '/') {
       const closing = readClosingTag(ctx, closeTag);
       if (closing) {

@@ -38,11 +38,14 @@ Add `xueh0635-design/chatgpt-dil-local` in BRAT, then enable the plugin. Communi
 - Renders each component in a sandboxed iframe with **`allow-scripts` only**. Model-authored expressions execute in a Worker inside that frame, not in Obsidian's host JavaScript context.
 - The frame's Content Security Policy blocks network requests. Scripts, styles, KaTeX fonts, and the renderer are bundled for offline use. External media inside a DIL frame is deliberately not loaded.
 - Preserves interaction state locally in the plugin's `data.json`. There is no telemetry, remote service, or self-updater.
+- Loads frames near the viewport and releases offscreen Workers, so long conversations do not start hundreds of active sandboxes at once.
 - Normal Markdown image/link behavior is still controlled by Obsidian. As with other desktop plugins, the plugin itself has host application permissions; iframe isolation is not a claim that the plugin has no vault access.
 
 ## Supported scope and limitations
 
 Layouts, text, cards, charts, equations, basic SVG, sliders, segmented controls, and related DIL primitives are supported by the compatibility renderer. Chart styling, axes, tooltips, and layout may differ from ChatGPT. Unknown components show a warning; source code remains editable. Malformed or incomplete root components are left intact.
+
+`LearningViz` and `Graph` are not implemented: their source is retained in a fenced block with a visible unsupported-component warning. `WritingBlock` document wrappers are unwrapped into normal Markdown. Missing attachment files and generated-image placeholders produce an explicit warning at the top of the imported note.
 
 The exporter must include the actual DIL source. Screenshots, PDF files, missing source data, expiring image URLs, and attachment names alone cannot reconstruct original interactivity. PDF exports remain static. The current importer handles raw DIL roots, not every possible future ChatGPT format or arbitrary HTML applications.
 

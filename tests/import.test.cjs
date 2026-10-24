@@ -42,3 +42,7 @@ test('generated files do not trigger conversion loops and ordinary notes are unc
   const out=await p.convertFile(raw);assert.equal(await p.convertFile(out),undefined);
   const plain=await vault.create('plain.md','# Ordinary\n\nNo diagrams here.');assert.equal(await p.convertFile(plain),undefined);assert.equal(contents.size,3);
 });
+test('missing uploaded and generated images produce an explicit archive warning',async()=>{
+  const {p,vault,contents}=setup();const raw=await vault.create('raw.md','> 📎 Attachment: missing.png (1 KB)\n\n> 🖼️ [Image]\n\n<box>Example</box>');
+  const out=await p.convertFile(raw);assert.match(contents.get(out.path),/发现 1 个缺少本地文件的图片附件、1 个仅有占位标记的生成图片/);
+});

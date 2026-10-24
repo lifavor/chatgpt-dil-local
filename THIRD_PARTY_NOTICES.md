@@ -7,6 +7,7 @@
 - Copyright (c) 2026 DJJ. MIT license, retained in `vendor/LICENSE`.
 - `vendor/compiler`, `vendor/renderer`, `vendor/worker.js`, and `vendor/dil.css` come from that project.
 - Local additions include the Obsidian importer, sandbox packaging, math rendering, and SVG factories.
+- Local compiler changes collect nested body declarations and preserve LaTeX inside layout elements as math primitives.
 - This is an independent compatibility implementation, not OpenAI's official renderer.
 
 ## KaTeX
