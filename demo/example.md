@@ -28,3 +28,11 @@ The code example below must remain literal text:
 ```html
 <box>This is a code sample, not a live diagram.</box>
 ```
+
+## Absolute value and distance
+
+<LearningViz type_id="ABSOLUTE_VALUE_DISTANCE" initial_values={{"x":-3}}/>
+
+## GELU and ReLU
+
+<Graph expressions={[{"latex":"y=x\\frac{1+\\operatorname{erf}(x/\\sqrt{2})}{2}"},{"latex":"y=\\max(0,x)"}]}/>

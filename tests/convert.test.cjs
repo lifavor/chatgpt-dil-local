@@ -7,7 +7,7 @@ const {compile} = require('../vendor/compiler');
 test('imports independent visual blocks and preserves ordinary Markdown and state declarations',()=>{
   const original=fs.readFileSync('demo/example.md','utf8');
   const result=convertMarkdown(original);
-  assert.equal(result.blocks,2);
+  assert.equal(result.blocks,4);
   assert.match(result.markdown,/\$L=-\\log\(p\)\$/);
   assert.match(result.markdown,/```html\n<box>This is a code sample/);
   assert.match(result.markdown,/```chatgpt-dil\n\{@body const \[prob,setProb\]/);

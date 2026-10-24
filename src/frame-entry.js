@@ -1,5 +1,6 @@
 import { mount, FACTORIES } from '../vendor/renderer/index.js';
 import katex from 'katex';
+import {installSpecialComponents} from './special-components.js';
 
 // Extend the MIT replica with the equation and SVG vocabulary in this archive.
 FACTORIES.math = (props) => {
@@ -56,6 +57,13 @@ let watchdog;
 let latestState = payload.state || {};
 let firstSnapshot = false;
 const report = obj => parent.postMessage({ channel: 'obsidian-chatgpt-dil', token: payload.token, ...obj }, '*');
+installSpecialComponents(FACTORIES,{
+  readState:key=>latestState.__localComponents?.[key],
+  writeState:(key,state)=>{
+    latestState={...latestState,__localComponents:{...latestState.__localComponents,[key]:state}};
+    report({type:'state',state:latestState});
+  }
+});
 const resize = () => report({ type: 'height', height: Math.ceil(root.getBoundingClientRect().height + (errorBox.hidden ? 0 : errorBox.getBoundingClientRect().height) + 8) });
 const fail = message => { errorBox.hidden = false; errorBox.textContent = message; report({ type: 'error', message }); resize(); };
 const arm = () => { clearTimeout(watchdog); watchdog = setTimeout(() => { worker.terminate(); fail('交互计算超时；源码已保留。'); }, 4000); };
@@ -75,8 +83,8 @@ data.port1.onmessage = e => {
       resize();
     }
   } else if (m.kind === 'stateChanged') {
-    latestState = m.state;
-    report({ type: 'state', state: m.state });
+    latestState = {...latestState,...m.state,__localComponents:latestState.__localComponents};
+    report({ type: 'state', state: latestState });
   } else if (m.kind === 'failure') {
     clearTimeout(watchdog); fail(m.error?.message || '渲染失败');
   }

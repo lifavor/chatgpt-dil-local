@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2
+
+- Add a local LearningViz implementation for absolute-value distance, with pointer dragging, slider control, and live output.
+- Add an offline Graph renderer for a bounded mathematical grammar, including the GELU and ReLU expressions exported by ChatGPT.
+- Support curve visibility, zoom, pointer and slider inspection, and local widget state persistence across frame unloading.
+- Keep explicit fallbacks for unknown LearningViz types or unsupported graph syntax.
+- Add numerical and input-rejection regression tests; 16 synthetic tests now pass.
+
 ## 0.2.1
 
 - Preserve authored initial state and computed values when body declarations are nested in a layout.

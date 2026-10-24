@@ -45,7 +45,11 @@ Add `xueh0635-design/chatgpt-dil-local` in BRAT, then enable the plugin. Communi
 
 Layouts, text, cards, charts, equations, basic SVG, sliders, segmented controls, and related DIL primitives are supported by the compatibility renderer. Chart styling, axes, tooltips, and layout may differ from ChatGPT. Unknown components show a warning; source code remains editable. Malformed or incomplete root components are left intact.
 
-`LearningViz` and `Graph` are not implemented: their source is retained in a fenced block with a visible unsupported-component warning. `WritingBlock` document wrappers are unwrapped into normal Markdown. Missing attachment files and generated-image placeholders produce an explicit warning at the top of the imported note.
+`LearningViz` supports the `ABSOLUTE_VALUE_DISTANCE` type: a draggable number line, a keyboard-accessible slider, and live absolute-value/distance output. Other `type_id` values produce an explicit unsupported-component warning.
+
+`Graph` supports bounded `y=f(x)` expressions with arithmetic, powers, fractions, `sqrt`, `erf`, `abs`, `sin`, `cos`, `tan`, `exp`, `ln`, `log`, `min`, and `max`. Its offline plot supports zoom, curve toggles, and value inspection. Formulas are parsed with a small mathematical grammar rather than evaluated as JavaScript; unknown syntax is rejected explicitly. `erf` uses a numerical approximation. This is sufficient for the exported GELU/ReLU comparison, not a complete replacement for a general graphing calculator or ChatGPT's full widget library.
+
+`WritingBlock` document wrappers are unwrapped into normal Markdown. Missing attachment files and generated-image placeholders produce an explicit warning at the top of the imported note.
 
 The exporter must include the actual DIL source. Screenshots, PDF files, missing source data, expiring image URLs, and attachment names alone cannot reconstruct original interactivity. PDF exports remain static. The current importer handles raw DIL roots, not every possible future ChatGPT format or arbitrary HTML applications.
 
