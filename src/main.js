@@ -116,13 +116,13 @@ module.exports = class ChatGPTDil extends Plugin {
   }
 
   renderBlock(source, el, ctx) {
-    const key = hash(source), token = crypto.randomBytes(16).toString('hex'), missing = new Set();
-    const frame = el.createEl('iframe', {cls:'chatgpt-dil-frame', attr:{sandbox:'allow-scripts',title:'ChatGPT 离线交互图',referrerpolicy:'no-referrer'}});
+    const key = hash(source), missing = new Set();
+    let token,frame,height=220;
     const status = el.createEl('div', {cls:'chatgpt-dil-status', text:'正在本地渲染交互图…'});
     const handler = e => {
       const m = e.data;
-      if (e.source !== frame.contentWindow || m?.channel !== 'obsidian-chatgpt-dil' || m.token !== token) return;
-      if (m.type === 'height' && Number.isFinite(m.height)) frame.style.height = Math.min(5000, Math.max(60, m.height + 6)) + 'px';
+      if (!frame || e.source !== frame.contentWindow || m?.channel !== 'obsidian-chatgpt-dil' || m.token !== token) return;
+      if (m.type === 'height' && Number.isFinite(m.height)) { height=Math.min(5000, Math.max(60, m.height + 6));frame.style.height=height+'px';el.style.minHeight=height+'px'; }
       if (m.type === 'ready') status.hidden = missing.size === 0;
       if (m.type === 'state' && m.state && typeof m.state === 'object') {
         this.data.states[key] = m.state;
@@ -132,21 +132,23 @@ module.exports = class ChatGPTDil extends Plugin {
       if (m.type === 'error') { status.hidden=false; status.className='chatgpt-dil-error'; status.textContent='渲染失败：' + m.message; }
     };
     window.addEventListener('message', handler);
-    let active=false, releaseTimer;
+    el.style.minHeight=height+'px';
     const observer=new IntersectionObserver(entries=>{
       for (const entry of entries) {
-        clearTimeout(releaseTimer);
-        if (entry.isIntersecting && !active) {
-          active=true;status.hidden=false;status.textContent='正在本地渲染交互图…';
+        if (entry.isIntersecting && !frame) {
+          token=crypto.randomBytes(16).toString('hex');
+          frame=el.createEl('iframe',{cls:'chatgpt-dil-frame',attr:{sandbox:'allow-scripts',title:'ChatGPT 离线交互图',referrerpolicy:'no-referrer'}});
+          frame.style.height=height+'px';el.insertBefore(frame,status);
+          missing.clear();status.hidden=false;status.textContent='正在本地渲染交互图…';
           try { frame.srcdoc=frameHtml(source, this.data.states[key], token); }
           catch(e) { status.textContent='无法编译图表：'+e.message;status.className='chatgpt-dil-error'; }
-        } else if (!entry.isIntersecting && active) {
-          releaseTimer=setTimeout(()=>{frame.srcdoc='';active=false;status.hidden=true;},1500);
+        } else if (!entry.isIntersecting && frame) {
+          frame.remove();frame=null;status.hidden=true;
         }
       }
     },{rootMargin:'500px'});
     observer.observe(el);
-    class Lifetime extends MarkdownRenderChild { onunload() { clearTimeout(releaseTimer);observer.disconnect();window.removeEventListener('message', handler); frame.remove(); } }
+    class Lifetime extends MarkdownRenderChild { onunload() { observer.disconnect();window.removeEventListener('message', handler); frame?.remove();frame=null; } }
     ctx.addChild(new Lifetime(el));
   }
 

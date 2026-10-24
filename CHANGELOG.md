@@ -6,7 +6,8 @@
 - Add an offline Graph renderer for a bounded mathematical grammar, including the GELU and ReLU expressions exported by ChatGPT.
 - Support curve visibility, zoom, pointer and slider inspection, and local widget state persistence across frame unloading.
 - Keep explicit fallbacks for unknown LearningViz types or unsupported graph syntax.
-- Add numerical and input-rejection regression tests; 16 synthetic tests now pass.
+- Recreate released frames with saved state when scrolling back, avoiding blank cached frames.
+- Add numerical, input-rejection, and frame-lifecycle regression tests; 17 synthetic tests now pass.
 
 ## 0.2.1
 
