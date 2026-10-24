@@ -1,0 +1,153 @@
+const { Plugin, MarkdownRenderChild, PluginSettingTab, Setting, Notice, TFile, normalizePath } = require('obsidian');
+const crypto = require('node:crypto');
+const { compile } = require('../vendor/compiler');
+const { convertMarkdown } = require('./convert');
+const BUNDLE = require('../frame-bundle.json');
+const hash = s => crypto.createHash('sha256').update(s).digest('hex');
+const inertJson = value => JSON.stringify(value).replace(/</g, '\\u003c');
+const DEFAULTS = { autoImport: true, openConverted: true, importFolder: 'ChatGPT 导入' };
+
+function frameHtml(source, state, token) {
+  const c = compile(source);
+  const payload = { compiled: { code: c.code, constants: c.constants, appData: c.appData }, state, token };
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob: data:; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'"><style>${BUNDLE.css}</style></head><body><div id="error" hidden></div><div id="root" class="dil-root"></div><script type="application/json" id="payload">${inertJson(payload)}</script><script type="application/json" id="worker-source">${inertJson(BUNDLE.worker)}</script><script>${BUNDLE.js.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
+}
+
+module.exports = class ChatGPTDil extends Plugin {
+  async onload() {
+    const stored = await this.loadData() || {};
+    // Accept the 0.1.0 state-only store without losing an existing slider value.
+    this.data = stored.settings ? stored : { settings: {...DEFAULTS}, states: stored, imports: {} };
+    this.data.settings = {...DEFAULTS, ...this.data.settings};
+    this.data.states ||= {}; this.data.imports ||= {};
+    this.pending = new Map(); this.converting = new Set(); this.loaded = true;
+    this.registerMarkdownCodeBlockProcessor('chatgpt-dil', (source, el, ctx) => this.renderBlock(source, el, ctx));
+    this.addSettingTab(new DilSettings(this.app, this));
+    this.addCommand({ id: 'import-markdown', name: 'Import ChatGPT Markdown / 导入 Markdown', callback: () => this.pickMarkdown() });
+    this.addCommand({ id: 'convert-active', name: 'Convert current note / 转换当前笔记', checkCallback: checking => {
+      const file = this.app.workspace.getActiveFile();
+      if (!file || file.extension !== 'md') return false;
+      if (!checking) void this.convertFile(file, true, true).catch(e => this.showError(e));
+      return true;
+    }});
+    this.registerEvent(this.app.vault.on('create', file => { if (this.app.workspace.layoutReady) this.queueImport(file); }));
+    this.registerEvent(this.app.vault.on('modify', file => { if (this.app.workspace.getActiveFile()?.path === file.path) this.queueImport(file); }));
+    this.registerEvent(this.app.workspace.on('file-open', file => this.queueImport(file)));
+    this.app.workspace.onLayoutReady(() => this.queueImport(this.app.workspace.getActiveFile()));
+  }
+
+  queueImport(file) {
+    if (!this.loaded || !this.data.settings.autoImport || !(file instanceof TFile) || file.extension !== 'md') return;
+    clearTimeout(this.pending.get(file.path));
+    const timer = setTimeout(() => {
+      this.pending.delete(file.path);
+      if (this.loaded) void this.convertFile(file, this.data.settings.openConverted).catch(e => this.showError(e));
+    }, 600);
+    this.pending.set(file.path, timer);
+  }
+
+  async persist() { await this.saveData(this.data); }
+  showError(e) { console.error('ChatGPT DIL Local', e); new Notice('ChatGPT DIL: ' + (e.message || String(e))); }
+
+  async convertFile(file, open = false, explicit = false) {
+    if (this.converting.has(file.path)) return;
+    this.converting.add(file.path);
+    try {
+      const original = await this.app.vault.read(file);
+      if (/^---\r?\n[\s\S]*?^chatgpt_dil_generated: true\s*$/m.test(original)) return;
+      const sourceHash = hash(original);
+      const prev = this.data.imports[file.path];
+      if (prev?.sourceHash === sourceHash) {
+        const existing = this.app.vault.getAbstractFileByPath(prev.output);
+        if (existing instanceof TFile) { if (open) await this.app.workspace.getLeaf(false).openFile(existing, {state:{mode:'preview'}}); return existing; }
+      }
+      const result = convertMarkdown(original);
+      if (!result.blocks) { if (explicit) new Notice('未发现未转换的 DIL 图表。已转换的 chatgpt-dil 代码块可直接查看。'); return; }
+      let markdown = result.markdown;
+      // Some exporters include attachment names only. Embed an image only when
+      // its actual local file exists next to the note, avoiding broken guesses.
+      markdown = markdown.replace(/^(> ?)?(?:📎 )?Attachment: (.+?\.(?:png|jpe?g|gif|webp|svg)) \([^\n]*\)\s*$/gim, (line, quote, name) => {
+        const dest = this.app.vault.getAbstractFileByPath(normalizePath((file.parent?.path || '') + '/' + name));
+        return dest instanceof TFile ? line + '\n\n![[' + name + ']]\n' : line;
+      });
+      const content = `---\nchatgpt_dil_generated: true\nchatgpt_dil_source: ${JSON.stringify(file.path)}\n---\n\n> [!info] ChatGPT 本地交互归档\n> 已识别 ${result.blocks} 个 DIL 图块。原始 Markdown 保留在 [[${file.path.replace(/\.md$/,'')}]]；兼容渲染的外观可能与官网不同。\n\n` + markdown;
+      let output;
+      const existing = prev && this.app.vault.getAbstractFileByPath(prev.output);
+      if (existing instanceof TFile && hash(await this.app.vault.read(existing)) === prev.outputHash) {
+        await this.app.vault.modify(existing, content); output = existing;
+      } else {
+        const stem = (file.parent?.path ? file.parent.path + '/' : '') + file.basename + ' · DIL';
+        let name = stem + '.md', n = 2;
+        while (this.app.vault.getAbstractFileByPath(name)) name = stem + ' ' + n++ + '.md';
+        output = await this.app.vault.create(normalizePath(name), content);
+      }
+      this.data.imports[file.path] = {sourceHash, output: output.path, outputHash: hash(content)};
+      await this.persist();
+      new Notice(`已识别 ${result.blocks} 个 DIL 图块：${output.basename}`);
+      if (open) await this.app.workspace.getLeaf(false).openFile(output, {state:{mode:'preview'}});
+      return output;
+    } finally { this.converting.delete(file.path); }
+  }
+
+  pickMarkdown() {
+    const input = document.createElement('input'); input.type = 'file'; input.accept = '.md,.markdown,text/markdown'; input.multiple = true;
+    input.addEventListener('change', () => {
+      void (async () => {
+        const folder = normalizePath(this.data.settings.importFolder.trim() || 'ChatGPT 导入');
+        if (folder.startsWith('/') || folder.split('/').includes('..') || folder.split('/').some(p => p.startsWith('.'))) throw new Error('请选择仓库内的普通导入文件夹。');
+        let partial = '';
+        for (const part of folder.split('/')) { partial = partial ? partial + '/' + part : part; if (!this.app.vault.getAbstractFileByPath(partial)) await this.app.vault.createFolder(partial); }
+        for (const selected of Array.from(input.files || [])) {
+          const content = await selected.text();
+          const stem = selected.name.replace(/\.(md|markdown)$/i, '').replace(/[\\/:*?"<>|]/g, '-') || 'ChatGPT';
+          let name = folder + '/' + stem + '.md', n = 2;
+          while (this.app.vault.getAbstractFileByPath(name)) name = folder + '/' + stem + ' ' + n++ + '.md';
+          const file = await this.app.vault.create(name, content);
+          const converted = await this.convertFile(file, true, true);
+          if (!converted) await this.app.workspace.getLeaf(false).openFile(file);
+        }
+      })().catch(e => this.showError(e));
+    }, {once:true});
+    input.click();
+  }
+
+  renderBlock(source, el, ctx) {
+    const key = hash(source), token = crypto.randomBytes(16).toString('hex');
+    const frame = el.createEl('iframe', {cls:'chatgpt-dil-frame', attr:{sandbox:'allow-scripts',title:'ChatGPT 离线交互图',referrerpolicy:'no-referrer'}});
+    const status = el.createEl('div', {cls:'chatgpt-dil-status', text:'正在本地渲染交互图…'});
+    const handler = e => {
+      const m = e.data;
+      if (e.source !== frame.contentWindow || m?.channel !== 'obsidian-chatgpt-dil' || m.token !== token) return;
+      if (m.type === 'height' && Number.isFinite(m.height)) frame.style.height = Math.min(5000, Math.max(60, m.height + 6)) + 'px';
+      if (m.type === 'ready') status.hidden = true;
+      if (m.type === 'state' && m.state && typeof m.state === 'object') {
+        this.data.states[key] = m.state;
+        clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => { void this.persist().catch(e=>console.error(e)); }, 400);
+      }
+      if (m.type === 'missing') { status.hidden=false; status.textContent='尚不支持的组件：' + m.tag + '。源码仍保留在代码块中。'; }
+      if (m.type === 'error') { status.hidden=false; status.className='chatgpt-dil-error'; status.textContent='渲染失败：' + m.message; }
+    };
+    window.addEventListener('message', handler);
+    class Lifetime extends MarkdownRenderChild { onunload() { window.removeEventListener('message', handler); frame.remove(); } }
+    ctx.addChild(new Lifetime(el));
+    try { frame.srcdoc = frameHtml(source, this.data.states[key], token); }
+    catch (e) { status.textContent='无法编译图表：' + e.message; status.className='chatgpt-dil-error'; }
+  }
+
+  onunload() {
+    this.loaded=false; clearTimeout(this.saveTimer);
+    for (const timer of this.pending.values()) clearTimeout(timer);
+    void this.persist().catch(e => console.error(e));
+  }
+};
+
+class DilSettings extends PluginSettingTab {
+  constructor(app, plugin) { super(app, plugin); this.plugin=plugin; }
+  display() {
+    const el=this.containerEl; el.empty();
+    el.createEl('p',{text:'导入或打开包含 DIL 标签的 Markdown 后，自动生成并打开同目录的「· DIL」笔记。原文件保留；已手动编辑的生成笔记不会被覆盖。图片需随 Markdown 一起放入仓库。'});
+    new Setting(el).setName('自动识别导入的 Markdown').setDesc('处理新导入或打开的笔记，不批量改写已有仓库。').addToggle(t=>t.setValue(this.plugin.data.settings.autoImport).onChange(async v=>{this.plugin.data.settings.autoImport=v;await this.plugin.persist();}));
+    new Setting(el).setName('自动打开交互版').addToggle(t=>t.setValue(this.plugin.data.settings.openConverted).onChange(async v=>{this.plugin.data.settings.openConverted=v;await this.plugin.persist();}));
+    new Setting(el).setName('文件选择器的导入文件夹').setDesc('相对于当前仓库。直接拖入仓库的文件仍保存在其原目录。').addText(t=>t.setValue(this.plugin.data.settings.importFolder).onChange(async v=>{this.plugin.data.settings.importFolder=v;await this.plugin.persist();}));
+  }
+}

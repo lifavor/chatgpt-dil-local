@@ -1,6 +1,6 @@
 node_modules/
-main.js
-frame-bundle.json
+/main.js
+/frame-bundle.json
 dist/
 data.json
 .DS_Store
