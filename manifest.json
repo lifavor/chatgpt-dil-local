@@ -1,0 +1,10 @@
+{
+  "id": "chatgpt-dil-local",
+  "name": "ChatGPT DIL Local",
+  "version": "0.2.0",
+  "minAppVersion": "1.12.7",
+  "description": "Import ChatGPT Markdown exports and render supported interactive diagrams, charts, controls and equations offline.",
+  "author": "xueh0635-design",
+  "authorUrl": "https://github.com/xueh0635-design",
+  "isDesktopOnly": true
+}

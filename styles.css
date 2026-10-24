@@ -1,0 +1,3 @@
+.chatgpt-dil-frame { display: block; width: 100%; min-height: 80px; height: 220px; border: 0; background: transparent; }
+.chatgpt-dil-status { color: var(--text-muted); font-size: var(--font-smallest); }
+.chatgpt-dil-error { color: var(--text-error); white-space: pre-wrap; }

@@ -1,0 +1,22 @@
+{
+  "name": "chatgpt-dil-local",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Offline interactive diagrams from ChatGPT Markdown exports for Obsidian.",
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "npm run build && node --test tests/*.test.cjs",
+    "check": "npm test"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "obsidian": "1.14.4"
+  },
+  "dependencies": {
+    "katex": "0.19.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

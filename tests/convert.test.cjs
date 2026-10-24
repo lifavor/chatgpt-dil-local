@@ -1,0 +1,40 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {convertMarkdown} = require('../src/convert');
+const {compile} = require('../vendor/compiler');
+
+test('imports independent visual blocks and preserves ordinary Markdown and state declarations',()=>{
+  const original=fs.readFileSync('demo/example.md','utf8');
+  const result=convertMarkdown(original);
+  assert.equal(result.blocks,2);
+  assert.match(result.markdown,/\$L=-\\log\(p\)\$/);
+  assert.match(result.markdown,/```html\n<box>This is a code sample/);
+  assert.match(result.markdown,/```chatgpt-dil\n\{@body const \[prob,setProb\]/);
+  for(const m of result.markdown.matchAll(/```chatgpt-dil\n([\s\S]*?)\n```/g)) assert.equal(compile(m[1]).diagnostics.length,0);
+});
+test('existing fences are not double converted',()=>{
+  const first=convertMarkdown(fs.readFileSync('demo/example.md','utf8'));
+  const second=convertMarkdown(first.markdown);
+  assert.equal(second.blocks,0); assert.equal(second.markdown,first.markdown);
+});
+test('ordinary HTML, inline code, and fenced examples never activate',()=>{
+  for(const source of ['<table><tr><td>ordinary</td></tr></table>','Example: `<box>hello</box>`','~~~html\n<box>hello</box>\n~~~','```js\nconst code = "<box>sample</box>";\n```']) {
+    const result=convertMarkdown(source); assert.equal(result.blocks,0); assert.equal(result.markdown,source);
+  }
+});
+test('an unclosed component is left intact',()=>{
+  const source='Before\n\n<box>incomplete'; const result=convertMarkdown(source);
+  assert.equal(result.blocks,0);assert.equal(result.markdown,source);
+});
+test('fences inside components are escaped by a longer outer fence',()=>{
+  const source='<box><code>```js\nexample\n```</code></box>';
+  assert.match(convertMarkdown(source).markdown,/````chatgpt-dil/);
+});
+test('sibling state statements stay with their own next component',()=>{
+  const source='{@body const [x,setX] = DIL.useState(1)}\n<box><text>{x}</text></box>\n\nprose\n\n{@body const [y,setY] = DIL.useState(2)}\n<box><text>{y}</text></box>';
+  const r=convertMarkdown(source);assert.equal(r.blocks,2);
+  const blocks=[...r.markdown.matchAll(/```chatgpt-dil\n([\s\S]*?)\n```/g)].map(m=>m[1]);
+  assert.match(blocks[0],/const \[x/);assert.doesNotMatch(blocks[0],/const \[y/);
+  assert.match(blocks[1],/const \[y/);
+});
