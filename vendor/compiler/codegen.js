@@ -14,6 +14,18 @@
  */
 const { SHIMS, kindOf, resolutionId } = require('./components');
 const { isExpression } = require('./validate');
+const { topLevelIndex } = require('./scanner');
+
+function eachParameters(binding) {
+  const comma = topLevelIndex(binding, ',');
+  const item = (comma < 0 ? binding : binding.slice(0, comma)).trim();
+  const index = comma < 0 ? '' : binding.slice(comma + 1).trim();
+  const identifier = /^[A-Za-z_$][\w$]*$/;
+  if (!identifier.test(item) && !/^[\[{][\s\S]*[\]}]$/.test(item)) return null;
+  if (comma >= 0 && !identifier.test(index)) return null;
+  const parameters = index ? item + ', ' + index : item;
+  return isExpression(`(${parameters}) => null`) ? parameters : null;
+}
 
 /** A JSON-parseable object/array literal can go to the constant pool (no eval). */
 function hoistable(expr) {
@@ -60,8 +72,9 @@ function createGenerator() {
         // the list is guarded too: a missing array must not take the tree down
         const body = genBranch(node.body);
         const list = expr(node.list, node.pos, '[]');
-        const item = /^[A-Za-z_$][\w$]*$|^[[{][\s\S]*[\]}]$/.test(node.item.trim()) ? node.item : 'item';
-        return `__dilSafe(()=>((${list}).map((${item})=>__dilSafe(()=>(${body}),null))),null)`;
+        const parameters = eachParameters(node.item);
+        if (parameters === null) invalid.push({ code: 'invalid_each_binding', pos: node.pos, action: 'replaced' });
+        return `__dilSafe(()=>((${list}).map((${parameters ?? 'item'})=>__dilSafe(()=>(${body}),null))),null)`;
       }
       case 'element':
         return genElement(node);

@@ -9,7 +9,7 @@ test('imports independent visual blocks and preserves ordinary Markdown and stat
   const result=convertMarkdown(original);
   assert.equal(result.blocks,4);
   assert.match(result.markdown,/\$L=-\\log\(p\)\$/);
-  assert.match(result.markdown,/```html\n<box>This is a code sample/);
+  assert.match(result.markdown,/```html\r?\n<box>This is a code sample/);
   assert.match(result.markdown,/```chatgpt-dil\n\{@body const \[prob,setProb\]/);
   for(const m of result.markdown.matchAll(/```chatgpt-dil\n([\s\S]*?)\n```/g)) assert.equal(compile(m[1]).diagnostics.length,0);
 });
@@ -41,4 +41,12 @@ test('sibling state statements stay with their own next component',()=>{
 test('document wrappers preserve text; unsupported host widgets retain visible fenced source',()=>{
   const source='<WritingBlock id="a" variant="document"># Full document\n\nText with `code`.</WritingBlock>\n<Graph expressions={[]}/>';
   const r=convertMarkdown(source);assert.match(r.markdown,/# Full document/);assert.doesNotMatch(r.markdown,/<WritingBlock/);assert.match(r.markdown,/```chatgpt-dil\n<Graph/);
+});
+
+test('raw ChatGPT CodeBlock imports as native Mermaid', () => {
+  const source = '<CodeBlock language="mermaid" editable>\nflowchart TB\n  A["input<br/>H"] --> B["output"]\n</CodeBlock>';
+  const result = convertMarkdown(source);
+  assert.equal(result.blocks, 0);
+  assert.equal(result.transformed, 1);
+  assert.equal(result.markdown.trim(), '```mermaid\nflowchart TB\n  A["input<br/>H"] --> B["output"]\n```');
 });

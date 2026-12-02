@@ -23,7 +23,8 @@ const BLOCK_OPEN = new Set(['if', 'each']);
  * `}`, `<` and `:=` — parsed as DIL they become broken JavaScript and the whole
  * program fails to evaluate (`<code>for i := 0; …{ wg.Add(1) }</code>`).
  */
-const RAW_TEXT = new Set(['code', 'pre', 'code-block']);
+const RAW_TEXT = new Set(['code', 'pre', 'code-block', 'CodeBlock']);
+const INLINE_CODE = /(`+)(?!`)([^\r\n]*?)(?<!`)\1(?!`)/y;
 
 class Diagnostics {
   constructor(src) {
@@ -75,6 +76,26 @@ function parseNodes(ctx, closeTag) {
   while (ctx.i < src.length) {
     const c = src[ctx.i];
     const next = src[ctx.i + 1];
+
+    if (c === '`' && src[ctx.i - 1] !== '`' && src[ctx.i - 1] !== '\\') {
+      INLINE_CODE.lastIndex = ctx.i;
+      const match = INLINE_CODE.exec(src);
+      if (match) {
+        const pos = ctx.i;
+        ctx.i += match[0].length;
+        if (closeTag) {
+          flushText(pos);
+          const content = match[2];
+          const value = decodeEntities(content.startsWith(' ') && content.endsWith(' ') && /\S/.test(content)
+            ? content.slice(1, -1) : content);
+          nodes.push({ type:'element', name:'code', attrs:[], pos, end:ctx.i, closed:true,
+            children:[{ type:'text', value, pos:pos+match[1].length, raw:true }] });
+        } else if (textStart < 0) {
+          textStart = pos;
+        }
+        continue;
+      }
+    }
 
     // LaTeX braces are not DIL expressions. Preserve an equation as a math
     // primitive before the JSX-like expression parser sees its braces.

@@ -6,22 +6,41 @@ Module._load=function(id,...args){if(id==='obsidian')return {Plugin:class{},Mark
 const Plugin=require('../main.js');Module._load=load;
 
 test('scrolling away releases the frame; returning creates a fresh frame seeded with saved widget state',()=>{
-  const listeners=new Set();let observer,life;
-  global.window={addEventListener:(type,fn)=>listeners.add(fn),removeEventListener:(type,fn)=>listeners.delete(fn)};
+  const listeners=new Set(), themeEvents=new Set(), messages=[];
+  let observer,life,themeObserver;
+  let colors={'--text-normal':'#eee','--text-muted':'#aaa','--text-faint':'#888'};
+  const hostWindow={
+    addEventListener:(type,fn)=>listeners.add(fn),
+    removeEventListener:(type,fn)=>listeners.delete(fn),
+    getComputedStyle:()=>({getPropertyValue:key=>colors[key]}),
+    MutationObserver:class {constructor(fn){this.callback=fn;themeObserver=this;}observe(){}disconnect(){this.closed=true;}},
+  };
   global.IntersectionObserver=class {constructor(fn){this.callback=fn;observer=this;}observe(){}disconnect(){this.closed=true;}};
   const elements=[];
-  const el={style:{},createEl(tag){const n={tag,style:{},contentWindow:{},remove(){this.removed=true;}};elements.push(n);return n;},insertBefore(){}};
+  const el={style:{},ownerDocument:{defaultView:hostWindow,body:{},documentElement:{}},createEl(tag){
+    const n={tag,style:{},contentWindow:{postMessage(message){messages.push(message);}},addEventListener(){},remove(){this.removed=true;}};
+    elements.push(n);return n;
+  },insertBefore(){}};
   const p=new Plugin();p.data={states:{}};p.persist=async()=>{};
+  p.app={workspace:{on(type,fn){assert.equal(type,'css-change');themeEvents.add(fn);return fn;},offref(fn){themeEvents.delete(fn);}}};
   p.renderBlock('<LearningViz type_id="ABSOLUTE_VALUE_DISTANCE" initial_values={{"x":-3}}/>',el,{addChild:c=>{life=c;}});
   assert.equal(elements.filter(n=>n.tag==='iframe').length,0);
   observer.callback([{isIntersecting:true}]);const first=elements.find(n=>n.tag==='iframe');
   const payload=frame=>JSON.parse(/id="payload">([\s\S]*?)<\/script>/.exec(frame.srcdoc)[1]);
   const firstPayload=payload(first);const state={__localComponents:{numberLine:{x:2.5}}};
+  for(const fn of listeners)fn({source:first.contentWindow,data:{channel:'obsidian-chatgpt-dil',token:firstPayload.token,type:'ready'}});
+  assert.deepEqual(messages.at(-1),{channel:'obsidian-chatgpt-dil-theme',token:firstPayload.token,colors:{text:'#eee','text-secondary':'#aaa','text-tertiary':'#888'}});
+  colors={'--text-normal':'#222','--text-muted':'#555','--text-faint':'#777'};
+  themeObserver.callback();
+  assert.deepEqual(messages.at(-1).colors,{text:'#222','text-secondary':'#555','text-tertiary':'#777'});
   for(const fn of listeners)fn({source:first.contentWindow,data:{channel:'obsidian-chatgpt-dil',token:firstPayload.token,type:'state',state}});
   observer.callback([{isIntersecting:false}]);assert.equal(first.removed,true);
   observer.callback([{isIntersecting:true}]);const second=elements.filter(n=>n.tag==='iframe')[1];
   assert.notEqual(first,second);assert.notEqual(payload(second).token,firstPayload.token);assert.deepEqual(payload(second).state,state);
+  for(const fn of themeEvents)fn();
+  assert.equal(messages.at(-1).token,payload(second).token);
   for(const fn of listeners)fn({source:first.contentWindow,data:{channel:'obsidian-chatgpt-dil',token:firstPayload.token,type:'state',state:{stale:true}}});
   assert.deepEqual(Object.values(p.data.states)[0],state);
   life.onunload();clearTimeout(p.saveTimer);assert.equal(observer.closed,true);assert.equal(second.removed,true);assert.equal(listeners.size,0);
+  assert.equal(themeEvents.size,0);assert.equal(themeObserver.closed,true);
 });

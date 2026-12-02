@@ -46,6 +46,16 @@ FACTORIES.text = (props) => {
 
 const payload = JSON.parse(document.getElementById('payload').textContent);
 const root = document.getElementById('root');
+window.addEventListener('message', event => {
+  const theme = event.data;
+  if (event.source !== parent || theme?.channel !== 'obsidian-chatgpt-dil-theme' || theme.token !== payload.token) return;
+  for (const name of ['text', 'text-secondary', 'text-tertiary']) {
+    const color = theme.colors?.[name];
+    const property = '--dil-' + name;
+    if (typeof color === 'string' && CSS.supports('color', color)) root.style.setProperty(property, color);
+    else root.style.removeProperty(property);
+  }
+});
 const errorBox = document.getElementById('error');
 const workerSource = JSON.parse(document.getElementById('worker-source').textContent);
 const workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));

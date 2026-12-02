@@ -3,8 +3,15 @@ const { parse } = require('../vendor/compiler');
 
 // Only DIL-specific roots trigger detection. Ordinary HTML tables, SVG, images,
 // links, code samples, and tags in inline code remain ordinary Markdown.
-const DIL_ROOT = new Set(['box', 'row', 'column', 'col', 'grid', 'grid-item', 'Chart', 'chart', 'pie-chart', 'segmented-control', 'slider', 'caption', 'text', 'math', 'icon', 'LearningViz', 'Graph', 'WritingBlock', 'Link', 'Cite']);
-const SIGNATURE = /<(?:box|row|column|col|grid|Chart|chart|pie-chart|segmented-control|slider|caption|text|math|icon|LearningViz|Graph|WritingBlock|Link|Cite)\b|\{@body\b/;
+const DIL_ROOT = new Set(['box', 'row', 'column', 'col', 'grid', 'grid-item', 'Chart', 'chart', 'pie-chart', 'segmented-control', 'slider', 'caption', 'text', 'math', 'icon', 'LearningViz', 'Graph', 'WritingBlock', 'Link', 'Cite', 'CodeBlock']);
+const SIGNATURE = /<(?:box|row|column|col|grid|Chart|chart|pie-chart|segmented-control|slider|caption|text|math|icon|LearningViz|Graph|WritingBlock|Link|Cite|CodeBlock)\b|\{@body\b/;
+
+function markdownFence(language, body) {
+  let size = 3;
+  for (const run of body.matchAll(/`+/g)) size = Math.max(size, run[0].length + 1);
+  const fence = '`'.repeat(size);
+  return '\n' + fence + language + '\n' + body + '\n' + fence + '\n';
+}
 
 function protectedRanges(source) {
   const ranges = [];
@@ -53,6 +60,15 @@ function convertMarkdown(source) {
   let result = '', at = 0, blockCount = 0;
   for (const span of spans) {
     const block = source.slice(span.start, span.end);
+    if (span.name === 'CodeBlock') {
+      const language = span.attrs.find(a => a.name === 'language' && a.kind === 'string')?.value || '';
+      const body = source.slice(span.originalStart, span.end)
+        .replace(/^<CodeBlock\b(?:"[^"]*"|'[^']*'|[^'">])*>[ \t]*(?:\r?\n)?/, '')
+        .replace(/(?:\r?\n[ \t]*)?<\/CodeBlock>$/, '');
+      result += equations(source.slice(at, span.originalStart)) + markdownFence(/^[\w+-]+$/.test(language) ? language.toLowerCase() : '', body);
+      at = span.end;
+      continue;
+    }
     if (span.name === 'WritingBlock') {
       result += equations(source.slice(at, span.start)) + '\n' + equations(block.replace(/^<WritingBlock\b[^>]*>/,'').replace(/<\/WritingBlock>$/,'')) + '\n';
       at=span.end; continue;
@@ -69,9 +85,8 @@ function convertMarkdown(source) {
       result += equations(source.slice(at,span.start)) + '（原对话引用标记保存在原始 Markdown 中）';
       at=span.end;continue;
     }
-    const fence = '`'.repeat(Math.max(3, ...[...block.matchAll(/`+/g)].map(m => m[0].length + 1)));
     blockCount++;
-    result += equations(source.slice(at, span.start)) + '\n' + fence + 'chatgpt-dil\n' + block + '\n' + fence + '\n';
+    result += equations(source.slice(at, span.start)) + markdownFence('chatgpt-dil', block);
     at = span.end;
   }
   return { markdown: result + equations(source.slice(at)), blocks: blockCount, transformed:spans.length, diagnostics: parsed.diagnostics };

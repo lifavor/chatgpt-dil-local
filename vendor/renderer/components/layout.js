@@ -1,6 +1,10 @@
 /** Layout: box / row / column / grid / card / divider / spacer. */
 import { el, cls, space, length, justifyToken, applyCommon } from '../dom.js';
 
+function applyBackgroundColor(node, value) {
+  node.style.backgroundColor = typeof value === 'string' && CSS.supports('background-color', value) ? value : '';
+}
+
 /** The flex containers share one implementation; only the default direction differs. */
 function flexBox(direction) {
   return (props) => {
@@ -22,6 +26,7 @@ function flexBox(direction) {
       node.style.padding = space(p.padding);
       node.style.flex = p.flex && p.flex !== true ? String(p.flex) : '';
       node.style.height = length(p.height);
+      applyBackgroundColor(node, p.background);
     }
     update(props);
     return { node, update };
@@ -62,6 +67,7 @@ export default {
     function update(p) {
       applyCommon(node, p);
       node.className = cls('dil-card', [p.background, `dil-bg-${p.background}`]);
+      applyBackgroundColor(node, p.background);
       node.style.gap = space(p.gap);
       node.style.padding = space(p.padding);
     }

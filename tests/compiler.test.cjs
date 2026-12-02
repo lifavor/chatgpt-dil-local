@@ -18,3 +18,19 @@ test('LaTeX braces in a layout become actual equations, including inline mode',(
   assert.equal(children.length,2);assert.equal(children[0].props.inline,false);assert.equal(children[1].props.inline,true);
   assert.equal(children[0].props.value,'H_{\\text{out}}=\\frac{8-3}{1}+1=6');
 });
+
+test('raw indexed table rows bind both the item and index', () => {
+  const {c, tree} = treeOfSynthetic('<table>{#each ["T1","T2"] as t,i}<table-row><table-cell>{t}</table-cell><table-cell>{[3,0][i]}</table-cell></table-row>{/each}</table>');
+  assert.deepEqual(c.diagnostics, []);
+  const rows = tree.children.flat().map(row => row.children.map(cell => cell.children[0]));
+  assert.deepEqual(JSON.parse(JSON.stringify(rows)), [['T1', 3], ['T2', 0]]);
+});
+
+test('indexed destructuring and tag examples work inside DIL', () => {
+  const {c, tree} = treeOfSynthetic('<box>`<row>` and `&lt;box&gt;`{#each [[4,5]] as [a,b], i}<text>{a+b+i}</text>{/each}</box>');
+  assert.deepEqual(c.diagnostics, []);
+  const nodes = tree.children.flat().filter(node => node?.tag);
+  assert.deepEqual(JSON.parse(JSON.stringify(nodes.map(node => [node.tag, node.children[0]]))), [
+    ['code','<row>'], ['code','<box>'], ['text',9],
+  ]);
+});
