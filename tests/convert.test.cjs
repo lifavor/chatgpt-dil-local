@@ -43,6 +43,20 @@ test('document wrappers preserve text; unsupported host widgets retain visible f
   const r=convertMarkdown(source);assert.match(r.markdown,/# Full document/);assert.doesNotMatch(r.markdown,/<WritingBlock/);assert.match(r.markdown,/```chatgpt-dil\n<Graph/);
 });
 
+test('the exported CSA demo needs no conversion and its DIL blocks compile', () => {
+  const example = fs.readFileSync('demo/deepseek-v4-csa.md', 'utf8');
+  const result = convertMarkdown(example);
+  assert.equal(result.blocks, 0);
+  assert.deepEqual(result.diagnostics, []);
+  assert.equal(result.markdown, example);
+  assert.match(example, /^```mermaid\r?\nflowchart TB[\s\S]*?^```\r?$/m);
+  const blocks = [...example.matchAll(/^```chatgpt-dil\r?\n([\s\S]*?)\r?\n^```\r?$/gm)];
+  assert.equal(blocks.length, 3);
+  for (const block of blocks) {
+    assert.deepEqual(compile(block[1]).diagnostics, []);
+  }
+});
+
 test('raw ChatGPT CodeBlock imports as native Mermaid', () => {
   const source = '<CodeBlock language="mermaid" editable>\nflowchart TB\n  A["input<br/>H"] --> B["output"]\n</CodeBlock>';
   const result = convertMarkdown(source);

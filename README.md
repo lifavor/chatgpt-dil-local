@@ -59,6 +59,12 @@ Automatic import creates a separate note and does not rewrite the original. It d
 
 Copy [`demo/example.md`](demo/example.md) into a vault with this plugin enabled. It contains a synthetic BCE slider and bar chart. Change the probability from **90%** to **10%**: the displayed loss changes from **0.105** to **2.303**. A fenced HTML example remains literal code.
 
+The [DeepSeek V4 CSA demo](demo/deepseek-v4-csa.md) contains an exported color-coded DIL flowchart, two tables, and a native Mermaid diagram. Open the converted note in Reading view and switch Obsidian's base color scheme to check that default and secondary text follow the theme while semantic text colors and authored backgrounds stay visible.
+
+## ChatGPT export userscript
+
+Open the raw [Tampermonkey userscript](userscripts/chatgpt-obsidian-exporter.user.js) to install it. Its Markdown export preserves compatible DIL source. The optional Markdown debug setting includes the original DIL JSON alongside the note in a ZIP.
+
 ## Build and verify
 
 ```sh
@@ -66,7 +72,7 @@ npm ci --ignore-scripts
 npm test
 ```
 
-The build creates `main.js` and `dist/`. Test coverage includes code-fence protection, preservation of ordinary Markdown, idempotent conversion, state-declaration association, and import file safety. No private chat samples are committed.
+The build creates `main.js` and `dist/`. The tests cover Markdown conversion, indexed DIL table values, state and theme updates across frame lifecycles, and import file safety. The CSA fixture contains only selected diagrams and examples.
 
 ## Attribution and license
 

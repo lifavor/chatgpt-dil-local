@@ -1,6 +1,8 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
+const fs=require('node:fs');
+const {convertMarkdown}=require('../src/convert');
 const {compile}=require('../vendor/compiler');
 function treeOfSynthetic(source) {
   const c=compile(source);let tree;
@@ -17,6 +19,22 @@ test('LaTeX braces in a layout become actual equations, including inline mode',(
   assert.equal(c.diagnostics.length,0);const children=tree.children.filter(x=>x?.tag==='math');
   assert.equal(children.length,2);assert.equal(children[0].props.inline,false);assert.equal(children[1].props.inline,true);
   assert.equal(children[0].props.value,'H_{\\text{out}}=\\frac{8-3}{1}+1=6');
+});
+
+test('the exported CSA tables render every cell, including zero', () => {
+  const markdown = convertMarkdown(fs.readFileSync('demo/deepseek-v4-csa.md', 'utf8')).markdown;
+  const blocks = [...markdown.matchAll(/```chatgpt-dil\n([\s\S]*?)\n```/g)].map(m => m[1]);
+  const {c, tree} = treeOfSynthetic(blocks.find(block => block.includes('真正被压缩的内容')));
+  assert.deepEqual(c.diagnostics, []);
+  const bodies = tree.children.filter(node => node?.tag === 'table').map(table =>
+    table.children.flat().filter(node => node?.tag === 'table-row').slice(1).map(row =>
+      row.children.map(cell => cell.children[0]),
+    ),
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(bodies)), [
+    [['T1',0.2,0.7,0.3], ['T2',0.8,0.1,0.5], ['T3',0.3,0.9,0.2], ['T4',0.5,0.4,0.8]],
+    [['T1',3,0,0], ['T2',1,0,1], ['T3',0,3,0], ['T4',0,1,3]],
+  ]);
 });
 
 test('raw indexed table rows bind both the item and index', () => {

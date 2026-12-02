@@ -19,3 +19,9 @@
 ## esbuild and Obsidian API types
 
 These are build-time dependencies. They are not embedded as application runtimes. Exact versions are recorded in `package-lock.json`.
+
+## ChatGPT Exporter userscript
+
+- Source: https://github.com/pionxzh/chatgpt-exporter
+- Copyright (c) 2022-Present Pionxzh. MIT license, retained in `userscripts/LICENSE`.
+- `userscripts/chatgpt-obsidian-exporter.user.js` is an adapted standalone userscript.
