@@ -92,4 +92,18 @@ function convertMarkdown(source) {
   return { markdown: result + equations(source.slice(at)), blocks: blockCount, transformed:spans.length, diagnostics: parsed.diagnostics };
 }
 
-module.exports = { convertMarkdown, protectedRanges };
+function collectDilBlocks(source) {
+  const { markdown } = convertMarkdown(source.replace(/\r\n?/g, '\n'));
+  return protectedRanges(markdown).flatMap(([start, end]) => {
+    const fence = /^ {0,3}(`{3,}|~{3,})[ \t]*chatgpt-dil(?:[ \t][^\n]*)?\n/i.exec(markdown.slice(start, end));
+    if (!fence) return [];
+    const lineStart = markdown.lastIndexOf('\n', end - (markdown[end - 1] === '\n' ? 2 : 1)) + 1;
+    const closing = markdown.slice(lineStart, end).trim();
+    if (closing.length < fence[1].length || [...closing].some(char => char !== fence[1][0])) return [];
+    const indent = /^ */.exec(fence[0])[0].length;
+    const body = markdown.slice(start + fence[0].length, lineStart);
+    return [indent ? body.replace(new RegExp(`^ {1,${indent}}`, 'gm'), '') : body];
+  }).filter(body => body.trim());
+}
+
+module.exports = { convertMarkdown, collectDilBlocks, protectedRanges };

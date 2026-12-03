@@ -4,6 +4,7 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const {convertMarkdown}=require('../src/convert');
 const {compile}=require('../vendor/compiler');
+const katex=require('katex');
 function treeOfSynthetic(source) {
   const c=compile(source);let tree;
   const DIL={useConstants:()=>c.constants,useAppData:f=>f(c.appData),useState:v=>[v,()=>{}],jsx:(tag,props,...children)=>typeof tag==='function'?tag(props):{tag,props,children},render:t=>{tree=t;}};
@@ -19,6 +20,24 @@ test('LaTeX braces in a layout become actual equations, including inline mode',(
   assert.equal(c.diagnostics.length,0);const children=tree.children.filter(x=>x?.tag==='math');
   assert.equal(children.length,2);assert.equal(children[0].props.inline,false);assert.equal(children[1].props.inline,true);
   assert.equal(children[0].props.value,'H_{\\text{out}}=\\frac{8-3}{1}+1=6');
+});
+
+test('quoted DIL math values decode one escaping layer and match delimited LaTeX', () => {
+  const source = String.raw`<box>
+    <math block value="Z^{joint}=[Z^a_{4:7}+B^a;\\ Z^b_{0:3}+B^b]"/>
+    <math block value="C_1^{Comp}=\\sum_{j=4}^{7}S_j^a\\odot C_j^a"/>
+    \[C_1^{Comp}=\sum_{j=4}^{7}S_j^a\odot C_j^a\]
+    <math block value="\begin{aligned}a&=b\\\\ c&=d\end{aligned}"/>
+  </box>`;
+  const {c, tree} = treeOfSynthetic(source);
+  assert.deepEqual(c.diagnostics, []);
+  const [joint, quoted, delimited, aligned] = tree.children.filter(node => node?.tag === 'math');
+  assert.equal(joint.props.value, String.raw`Z^{joint}=[Z^a_{4:7}+B^a;\ Z^b_{0:3}+B^b]`);
+  assert.equal(quoted.props.value, delimited.props.value);
+  const html = katex.renderToString(quoted.props.value, {displayMode: true, throwOnError: true});
+  assert.match(html, /<mo>∑<\/mo>/);
+  assert.match(html, /<mo>⊙<\/mo>/);
+  assert.equal(aligned.props.value, String.raw`\begin{aligned}a&=b\\ c&=d\end{aligned}`);
 });
 
 test('the exported CSA tables render every cell, including zero', () => {

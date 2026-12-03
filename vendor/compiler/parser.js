@@ -381,6 +381,8 @@ function readAttributes(ctx, tag, i) {
         value += src[k++];
       }
       if (k >= src.length) ctx.diag.add('unterminated_string', j, { tag, action: 'recovered_parse' });
+      // A quoted math value adds a string-escaping layer that delimited LaTeX does not have.
+      if (tag === 'math' && name === 'value') value = value.replace(/\\\\/g, '\\');
       attrs.push({ name, kind: 'string', value, pos: j });
       i = Math.min(k + 1, src.length);
     } else if (q === '{') {

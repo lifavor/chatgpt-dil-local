@@ -20,7 +20,7 @@ Requires **desktop Obsidian 1.12.7 or newer**. Mobile is not supported.
 
 ### Manual install
 
-1. Download `chatgpt-dil-local.zip` from [Releases](https://github.com/xueh0635-design/chatgpt-dil-local/releases).
+1. Download `chatgpt-dil-local.zip` from [Releases](https://github.com/lifavor/chatgpt-dil-local/releases).
 2. Extract its `chatgpt-dil-local` folder into `<vault>/.obsidian/plugins/`.
 3. Reload Obsidian. In **Settings → Community plugins**, enable **ChatGPT DIL Local**.
 
@@ -28,7 +28,7 @@ The release also provides `main.js`, `manifest.json`, and `styles.css` individua
 
 ### BRAT
 
-Add `xueh0635-design/chatgpt-dil-local` in BRAT, then enable the plugin. Community directory submission status is tracked separately from GitHub releases; a release does not itself mean the plugin is available in Obsidian's built-in search.
+Add `lifavor/chatgpt-dil-local` in BRAT, select the fork release, and enable the plugin.
 
 ## How it works
 
@@ -39,6 +39,7 @@ Add `xueh0635-design/chatgpt-dil-local` in BRAT, then enable the plugin. Communi
 - The frame's Content Security Policy blocks network requests. Scripts, styles, KaTeX fonts, and the renderer are bundled for offline use. External media inside a DIL frame is deliberately not loaded.
 - Preserves interaction state locally in the plugin's `data.json`. There is no telemetry, remote service, or self-updater.
 - Loads frames near the viewport and releases offscreen Workers, so long conversations do not start hundreds of active sandboxes at once.
+- Run **ChatGPT DIL Local → 导出当前笔记的全部 DIL 图 (PNG + HTML)** from the Obsidian command palette and choose an output folder. Each DIL block in the active note gets a PNG and a standalone HTML file that runs offline, including blocks outside the visible viewport. The images capture the initial appearance of the exported HTML, using the Obsidian theme and saved widget state.
 - Normal Markdown image/link behavior is still controlled by Obsidian. As with other desktop plugins, the plugin itself has host application permissions; iframe isolation is not a claim that the plugin has no vault access.
 
 ## Supported scope and limitations

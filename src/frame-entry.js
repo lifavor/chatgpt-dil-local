@@ -1,13 +1,25 @@
 import { mount, FACTORIES } from '../vendor/renderer/index.js';
 import katex from 'katex';
 import {installSpecialComponents} from './special-components.js';
+import { layoutFormulas, setSvgFontSize } from './formula-layout.js';
 
 // Extend the MIT replica with the equation and SVG vocabulary in this archive.
 FACTORIES.math = (props) => {
   const node = document.createElement('span');
+  const content = document.createElement('span');
+  node.className = 'dil-formula';
+  node.setAttribute('data-d-component', 'math');
+  content.className = 'dil-formula-content';
+  node.append(content);
+  let previousValue, previousInline;
   function update(p) {
-    node.setAttribute('data-d-component', 'math');
-    katex.render(String(p.value ?? ''), node, { throwOnError: false, displayMode: !p.inline, trust: false });
+    const value = String(p.value ?? '');
+    const inline = Boolean(p.inline);
+    if (value === previousValue && inline === previousInline) return;
+    previousValue = value;
+    previousInline = inline;
+    node.classList.toggle('dil-formula-display', !inline);
+    katex.render(value, content, { throwOnError: false, displayMode: !inline, trust: false });
   }
   update(props);
   return { node, update };
@@ -33,6 +45,7 @@ FACTORIES.text = (props) => {
   if (props.x != null || props.y != null) {
     const node = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     const update = p => {
+      setSvgFontSize(node, p.fontSize ?? p['font-size']);
       for (const [key, value] of Object.entries(p)) {
         if (value == null || /^on/i.test(key) || key.startsWith('__') || key === 'style') continue;
         node.setAttribute(key.replace(/[A-Z]/g, m => '-' + m.toLowerCase()), String(value));
@@ -46,15 +59,43 @@ FACTORIES.text = (props) => {
 
 const payload = JSON.parse(document.getElementById('payload').textContent);
 const root = document.getElementById('root');
-window.addEventListener('message', event => {
-  const theme = event.data;
-  if (event.source !== parent || theme?.channel !== 'obsidian-chatgpt-dil-theme' || theme.token !== payload.token) return;
+let formulaSettings = payload.formulaLayout;
+let layoutRequest = 0;
+function scheduleFormulaLayout() {
+  if (layoutRequest) return;
+  layoutRequest = requestAnimationFrame(() => {
+    layoutRequest = 0;
+    layoutFormulas(root, formulaSettings);
+  });
+}
+function applyThemeText(colors) {
   for (const name of ['text', 'text-secondary', 'text-tertiary']) {
-    const color = theme.colors?.[name];
+    const color = colors?.[name];
     const property = '--dil-' + name;
     if (typeof color === 'string' && CSS.supports('color', color)) root.style.setProperty(property, color);
     else root.style.removeProperty(property);
   }
+}
+if (payload.standalone) {
+  const { title, colors, dark } = payload.standalone;
+  document.title = title;
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  const background = colors?.background;
+  if (typeof background === 'string' && CSS.supports('color', background)) {
+    document.documentElement.style.backgroundColor = background;
+  }
+  applyThemeText(colors);
+}
+window.addEventListener('message', event => {
+  const theme = event.data;
+  if (event.source !== parent || theme?.token !== payload.token) return;
+  if (theme.channel === 'obsidian-chatgpt-dil-formula-layout') {
+    formulaSettings = theme.formulaLayout;
+    scheduleFormulaLayout();
+    return;
+  }
+  if (theme.channel !== 'obsidian-chatgpt-dil-theme') return;
+  applyThemeText(theme.colors);
 });
 const errorBox = document.getElementById('error');
 const workerSource = JSON.parse(document.getElementById('worker-source').textContent);
@@ -65,7 +106,6 @@ const control = new MessageChannel();
 let view;
 let watchdog;
 let latestState = payload.state || {};
-let firstSnapshot = false;
 const report = obj => parent.postMessage({ channel: 'obsidian-chatgpt-dil', token: payload.token, ...obj }, '*');
 installSpecialComponents(FACTORIES,{
   readState:key=>latestState.__localComponents?.[key],
@@ -87,7 +127,7 @@ data.port1.onmessage = e => {
         arm(); worker.postMessage({ __dilWorker: true, kind: 'trigger', fnId, args });
       } });
       else view.update(m.tree);
-      firstSnapshot = true;
+      scheduleFormulaLayout();
       document.body.dataset.ready = 'true';
       report({ type: 'ready' });
       resize();
@@ -103,5 +143,19 @@ data.port1.start(); control.port1.start();
 worker.postMessage({ __dilWorker: true, kind: 'initializeControl', protocolVersion: 1 }, [control.port2]);
 arm();
 worker.postMessage({ __dilWorker: true, kind: 'createRunner', protocolVersion: 1, runnerId: payload.token, compiledDil: payload.compiled.code, constants: payload.compiled.constants, appData: payload.compiled.appData, initialState: latestState }, [data.port2]);
-new ResizeObserver(resize).observe(root);
-window.addEventListener('pagehide', () => { clearTimeout(watchdog); worker.terminate(); URL.revokeObjectURL(workerUrl); });
+let previousWidth;
+new ResizeObserver(([entry]) => {
+  resize();
+  const width = entry.contentRect.width;
+  if (width !== previousWidth) {
+    previousWidth = width;
+    scheduleFormulaLayout();
+  }
+}).observe(root);
+document.fonts.addEventListener('loadingdone', scheduleFormulaLayout);
+window.addEventListener('pagehide', () => {
+  if (layoutRequest) cancelAnimationFrame(layoutRequest);
+  clearTimeout(watchdog);
+  worker.terminate();
+  URL.revokeObjectURL(workerUrl);
+});

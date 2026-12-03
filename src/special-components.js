@@ -1,10 +1,11 @@
 import {parseLatex} from './math-expressions.js';
+import {setSvgFontSize} from './formula-layout.js';
 
 const svgNS='http://www.w3.org/2000/svg';
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const fmt=n=>Number.isFinite(n)?Number(n.toFixed(3)).toString():'未定义';
 function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;}
-function svg(tag,attrs={},text){const n=document.createElementNS(svgNS,tag);for(const [k,v]of Object.entries(attrs))n.setAttribute(k,String(v));if(text!=null)n.textContent=text;return n;}
+function svg(tag,attrs={},text){const n=document.createElementNS(svgNS,tag);for(const [k,v]of Object.entries(attrs))n.setAttribute(k,String(v));if(attrs['font-size']!=null)setSvgFontSize(n,attrs['font-size']);if(text!=null)n.textContent=text;return n;}
 function shell(title){const n=el('section',null,'local-widget');n.append(el('strong',title));return n;}
 function unsupported(name,detail,ctx){ctx.onMissingComponent?.(name);const node=shell('尚不支持的 '+name);node.append(el('p',detail));return {node,update(){}};}
 

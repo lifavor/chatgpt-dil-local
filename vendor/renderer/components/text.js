@@ -2,6 +2,10 @@
 import { el, cls, length, applyCommon } from '../dom.js';
 import { iconSvg } from '../icons.js';
 
+function applyTextColor(node, color) {
+  node.style.color = typeof color === 'string' && CSS.supports('color', color) ? color : '';
+}
+
 function textLike(tag, base) {
   return (props) => {
     const node = el(tag);
@@ -18,6 +22,7 @@ function textLike(tag, base) {
         [p.truncate, 'dil-truncate']
       );
       node.style.textAlign = p.textAlign || '';
+      applyTextColor(node, p.color);
     }
     update(props);
     return { node, update };
@@ -39,6 +44,7 @@ export default {
       applyCommon(node, p);
       node.className = cls('dil-title', [true, `dil-title-${p.size || 'md'}`], [p.color, `dil-color-${p.color}`], [p.tabularNums, 'dil-tabular']);
       node.style.textAlign = p.textAlign || '';
+      applyTextColor(node, p.color);
     }
     update(props);
     return { node, update };

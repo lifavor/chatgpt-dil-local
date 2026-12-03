@@ -37,6 +37,8 @@ export default {
   box: flexBox('column'),
   column: flexBox('column'),
   row: flexBox('row'),
+  // Keep prompt cards readable offline. Starting a new ChatGPT turn needs the original host.
+  pressable: flexBox('column'),
 
   grid(props) {
     const node = el('div', 'dil-grid');
@@ -56,7 +58,15 @@ export default {
     const node = el('div', 'dil-grid-item');
     function update(p) {
       applyCommon(node, p);
+      node.className = cls('dil-grid-item',
+        [p.border, 'dil-border'],
+        [p.radius, `dil-radius-${p.radius}`],
+        [p.background, `dil-bg-${p.background}`],
+        [p.align, `dil-align-${p.align}`]);
       node.style.gridColumn = p.span ? `span ${p.span}` : '';
+      node.style.padding = space(p.padding);
+      node.style.gap = space(p.gap);
+      applyBackgroundColor(node, p.background);
     }
     update(props);
     return { node, update };

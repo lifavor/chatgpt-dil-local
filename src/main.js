@@ -1,16 +1,34 @@
-const { Plugin, MarkdownRenderChild, PluginSettingTab, Setting, Notice, TFile, normalizePath } = require('obsidian');
+const { Plugin, MarkdownRenderChild, MarkdownView, PluginSettingTab, Setting, Notice, TFile, normalizePath } = require('obsidian');
 const crypto = require('node:crypto');
 const { compile } = require('../vendor/compiler');
-const { convertMarkdown } = require('./convert');
+const { convertMarkdown, collectDilBlocks } = require('./convert');
+const { exportDiagrams } = require('./export');
 const BUNDLE = require('../frame-bundle.json');
 const hash = s => crypto.createHash('sha256').update(s).digest('hex');
 const inertJson = value => JSON.stringify(value).replace(/</g, '\\u003c');
-const DEFAULTS = { autoImport: true, openConverted: true, importFolder: 'ChatGPT 导入' };
+const DEFAULTS = {
+  autoImport: true,
+  openConverted: true,
+  importFolder: 'ChatGPT 导入',
+  formulaOverflow: 'scroll',
+  formulaScaleScope: 'formula',
+};
+const FORMULA_LAYOUT_CHANGED = 'chatgpt-dil-local:formula-layout-changed';
 
-function frameHtml(source, state, token) {
+function frameHtml(source, state, token, formulaLayout, standalone) {
   const c = compile(source);
-  const payload = { compiled: { code: c.code, constants: c.constants, appData: c.appData }, state, token };
+  const payload = { compiled: { code: c.code, constants: c.constants, appData: c.appData }, state, token, formulaLayout, standalone };
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob: data:; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'"><style>${BUNDLE.css}</style></head><body><div id="error" hidden></div><div id="root" class="dil-root"></div><script type="application/json" id="payload">${inertJson(payload)}</script><script type="application/json" id="worker-source">${inertJson(BUNDLE.worker)}</script><script>${BUNDLE.js.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
+}
+
+function themeColors(el, includeBackground = false) {
+  const styles = el.ownerDocument.defaultView.getComputedStyle(el);
+  return {
+    text: styles.getPropertyValue('--text-normal').trim(),
+    'text-secondary': styles.getPropertyValue('--text-muted').trim(),
+    'text-tertiary': styles.getPropertyValue('--text-faint').trim(),
+    ...(includeBackground ? { background: styles.getPropertyValue('--background-primary').trim() } : {}),
+  };
 }
 
 module.exports = class ChatGPTDil extends Plugin {
@@ -28,6 +46,12 @@ module.exports = class ChatGPTDil extends Plugin {
       const file = this.app.workspace.getActiveFile();
       if (!file || file.extension !== 'md') return false;
       if (!checking) void this.convertFile(file, true, true).catch(e => this.showError(e));
+      return true;
+    }});
+    this.addCommand({ id: 'export-diagrams', name: '导出当前笔记的全部 DIL 图 (PNG + HTML)', checkCallback: checking => {
+      const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+      if (!view?.file || this.exporting) return false;
+      if (!checking) void this.exportCurrentNote(view).catch(error => this.showError(error));
       return true;
     }});
     this.registerEvent(this.app.vault.on('create', file => { if (this.app.workspace.layoutReady) this.queueImport(file); }));
@@ -48,6 +72,54 @@ module.exports = class ChatGPTDil extends Plugin {
 
   async persist() { await this.saveData(this.data); }
   showError(e) { console.error('ChatGPT DIL Local', e); new Notice('ChatGPT DIL: ' + (e.message || String(e))); }
+
+  currentFormulaLayout() {
+    return { overflow: this.data.settings.formulaOverflow, scope: this.data.settings.formulaScaleScope };
+  }
+
+  async exportCurrentNote(view) {
+    this.exporting = true;
+    let notice;
+    try {
+      const { file } = view;
+      const markdown = view.getMode() === 'source' ? view.editor.getValue() : await this.app.vault.read(file);
+      const blocks = collectDilBlocks(markdown);
+      if (!blocks.length) {
+        new Notice('当前笔记没有可导出的 DIL 图。');
+        return;
+      }
+      const remote = require('@electron/remote');
+      const colors = themeColors(view.contentEl, true);
+      const dark = view.contentEl.ownerDocument.body.classList.contains('theme-dark');
+      const formulaLayout = this.currentFormulaLayout();
+      const result = await exportDiagrams({
+        remote, blocks, basename: file.basename,
+        defaultPath: this.app.vault.adapter.getBasePath?.(),
+        isActive: () => this.loaded,
+        progress: (index, total) => {
+          const message = `正在导出 DIL 图 ${index}/${total}…`;
+          if (notice) notice.setMessage(message);
+          else notice = new Notice(message, 0);
+        },
+        renderHtml: (source, title) => {
+          const body = source.trimEnd();
+          const states = this.data.states;
+          const state = states[hash(source)] ?? states[hash(body)] ?? states[hash(body + '\n')];
+          return frameHtml(source, state, crypto.randomBytes(16).toString('hex'), formulaLayout, { title, colors, dark });
+        },
+      });
+      if (!result || !this.loaded) return;
+      const { count, failures, folder } = result;
+      const success = `已导出 ${count} 张 DIL 图（PNG 和 HTML）\n${folder}`;
+      if (failures.length) {
+        console.error('ChatGPT DIL Local export:', failures);
+        new Notice(`${success}\n失败 ${failures.length} 张。图 ${failures[0].order}：${failures[0].message}`, 10000);
+      } else new Notice(success, 7000);
+    } finally {
+      notice?.hide();
+      this.exporting = false;
+    }
+  }
 
   async convertFile(file, open = false, explicit = false) {
     if (this.converting.has(file.path)) return;
@@ -120,20 +192,22 @@ module.exports = class ChatGPTDil extends Plugin {
     let token,frame,height=220;
     const hostWindow = el.ownerDocument.defaultView;
     const workspace = this.app.workspace;
+    const formulaLayout = () => this.currentFormulaLayout();
+    const syncFormulaLayout = () => {
+      frame?.contentWindow?.postMessage({
+        channel: 'obsidian-chatgpt-dil-formula-layout', token, formulaLayout: formulaLayout(),
+      }, '*');
+    };
     const syncTheme = () => {
       if (!frame) return;
-      const styles = hostWindow.getComputedStyle(el);
       frame.contentWindow?.postMessage({
         channel: 'obsidian-chatgpt-dil-theme',
         token,
-        colors: {
-          text: styles.getPropertyValue('--text-normal').trim(),
-          'text-secondary': styles.getPropertyValue('--text-muted').trim(),
-          'text-tertiary': styles.getPropertyValue('--text-faint').trim(),
-        },
+        colors: themeColors(el),
       }, '*');
     };
     const themeChanged = workspace.on('css-change', syncTheme);
+    const formulaLayoutChanged = workspace.on(FORMULA_LAYOUT_CHANGED, syncFormulaLayout);
     const themeObserver = new hostWindow.MutationObserver(syncTheme);
     const status = el.createEl('div', {cls:'chatgpt-dil-status', text:'正在本地渲染交互图…'});
     const handler = e => {
@@ -141,6 +215,7 @@ module.exports = class ChatGPTDil extends Plugin {
       if (!frame || e.source !== frame.contentWindow || m?.channel !== 'obsidian-chatgpt-dil' || m.token !== token) return;
       if (m.type === 'height' && Number.isFinite(m.height)) { height=Math.min(5000, Math.max(60, m.height + 6));frame.style.height=height+'px';el.style.minHeight=height+'px'; }
       if (m.type === 'ready') {
+        syncFormulaLayout();
         syncTheme();
         status.hidden = missing.size === 0;
       }
@@ -162,7 +237,7 @@ module.exports = class ChatGPTDil extends Plugin {
           missing.clear();status.hidden=false;status.textContent='正在本地渲染交互图…';
           try {
             frame.addEventListener('load', syncTheme, {once:true});
-            frame.srcdoc=frameHtml(source, this.data.states[key], token);
+            frame.srcdoc=frameHtml(source, this.data.states[key], token, formulaLayout());
             const options = { attributes: true, attributeFilter: ['class'] };
             themeObserver.observe(el.ownerDocument.body, options);
             themeObserver.observe(el.ownerDocument.documentElement, options);
@@ -180,6 +255,7 @@ module.exports = class ChatGPTDil extends Plugin {
         observer.disconnect();
         themeObserver.disconnect();
         workspace.offref(themeChanged);
+        workspace.offref(formulaLayoutChanged);
         hostWindow.removeEventListener('message', handler);
         frame?.remove();
         frame = null;
@@ -202,6 +278,30 @@ class DilSettings extends PluginSettingTab {
     el.createEl('p',{text:'导入或打开包含 DIL 标签的 Markdown 后，自动生成并打开同目录的「· DIL」笔记。原文件保留；已手动编辑的生成笔记不会被覆盖。图片需随 Markdown 一起放入仓库。'});
     new Setting(el).setName('自动识别导入的 Markdown').setDesc('处理新导入或打开的笔记，不批量改写已有仓库。').addToggle(t=>t.setValue(this.plugin.data.settings.autoImport).onChange(async v=>{this.plugin.data.settings.autoImport=v;await this.plugin.persist();}));
     new Setting(el).setName('自动打开交互版').addToggle(t=>t.setValue(this.plugin.data.settings.openConverted).onChange(async v=>{this.plugin.data.settings.openConverted=v;await this.plugin.persist();}));
+    const updateFormulaSetting = async (key, value) => {
+      this.plugin.data.settings[key] = value;
+      this.app.workspace.trigger(FORMULA_LAYOUT_CHANGED);
+      await this.plugin.persist();
+    };
+    new Setting(el).setName('公式容器')
+      .setDesc('公式过宽时应用此设置。纵向空间会自动补足。')
+      .addDropdown(dropdown => dropdown
+        .addOption('scroll', '保留字号，横向滚动')
+        .addOption('scale', '优先缩小，必要时横向滚动')
+        .setValue(this.plugin.data.settings.formulaOverflow)
+        .onChange(async value => {
+          scopeSetting.settingEl.style.display = value === 'scale' ? '' : 'none';
+          await updateFormulaSetting('formulaOverflow', value);
+        }));
+    const scopeSetting = new Setting(el).setName('缩放范围')
+      .setDesc('各 DIL 块独立判断溢出。字号最低缩至原来的 80%。')
+      .addDropdown(dropdown => dropdown
+        .addOption('formula', '仅缩小过宽的公式')
+        .addOption('block-formulas', '每个发生溢出的 DIL 块内，缩小全部公式')
+        .addOption('block-text', '每个发生溢出的 DIL 块内，缩小全部文字和公式')
+        .setValue(this.plugin.data.settings.formulaScaleScope)
+        .onChange(value => updateFormulaSetting('formulaScaleScope', value)));
+    scopeSetting.settingEl.style.display = this.plugin.data.settings.formulaOverflow === 'scale' ? '' : 'none';
     new Setting(el).setName('文件选择器的导入文件夹').setDesc('相对于当前仓库。直接拖入仓库的文件仍保存在其原目录。').addText(t=>t.setValue(this.plugin.data.settings.importFolder).onChange(async v=>{this.plugin.data.settings.importFolder=v;await this.plugin.persist();}));
   }
 }

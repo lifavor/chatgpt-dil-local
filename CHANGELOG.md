@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2-fix2
+
+- Export every DIL diagram in the active note as a PNG and a standalone, offline interactive HTML file.
+- Preserve explicit text and grid card colors, and match Markdown math when DIL stores LaTeX in a quoted attribute.
+- Show the text of ChatGPT follow-up cards in offline views.
+- Automatically accommodate vertical formula overflow, with optional scaling and horizontal scrolling for wide equations.
+
 ## 0.2.2
 
 - Add a local LearningViz implementation for absolute-value distance, with pointer dragging, slider control, and live output.
