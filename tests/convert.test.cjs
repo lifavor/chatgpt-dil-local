@@ -18,6 +18,18 @@ test('existing fences are not double converted',()=>{
   const second=convertMarkdown(first.markdown);
   assert.equal(second.blocks,0); assert.equal(second.markdown,first.markdown);
 });
+
+test('display math preserves spacing between blocks and puts inline delimiters on separate lines', () => {
+  const sourceLines = ['它们的计算关系是：', '', '\\[', 'C^a=HW^{aKV}', '\\]', '',
+    '\\[C^b=HW^{bKV}\\]', '', '下一个 \\[Z^a=HW^{aZ}\\] 公式', '', '<box>\\[x\\]</box>'];
+  const expectedLines = ['它们的计算关系是：', '', '$$', 'C^a=HW^{aKV}', '$$', '',
+    '$$', 'C^b=HW^{bKV}', '$$', '', '下一个 ', '$$', 'Z^a=HW^{aZ}', '$$', ' 公式', ''];
+  for (const newline of ['\n', '\r\n']) {
+    const { markdown } = convertMarkdown(sourceLines.join(newline));
+    const fence = '\n```chatgpt-dil\n<box>\\[x\\]</box>';
+    assert.equal(markdown.slice(0, markdown.indexOf(fence)), expectedLines.join(newline) + newline);
+  }
+});
 test('ordinary HTML, inline code, and fenced examples never activate',()=>{
   for(const source of ['<table><tr><td>ordinary</td></tr></table>','Example: `<box>hello</box>`','~~~html\n<box>hello</box>\n~~~','```js\nconst code = "<box>sample</box>";\n```']) {
     const result=convertMarkdown(source); assert.equal(result.blocks,0); assert.equal(result.markdown,source);

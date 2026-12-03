@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { snapshotSvg } = require('./svg-export');
 
 const MIN_WIDTH = 900;
 const MAX_WIDTH = 2400;
@@ -23,22 +24,21 @@ async function writeNew(file, data) {
   }
 }
 
-async function writePair(folder, name, html, png) {
+async function writeFiles(folder, name, files) {
   const stem = safeStem(name);
+  const extensions = Object.keys(files).sort();
   for (let attempt = 1; ; attempt++) {
     const base = path.join(folder, attempt === 1 ? stem : `${stem} (${attempt})`);
-    const htmlPath = base + '.html';
+    const written = [];
     try {
-      await writeNew(htmlPath, html);
-    } catch (error) {
-      if (error.code === 'EEXIST') continue;
-      throw error;
-    }
-    try {
-      await writeNew(base + '.png', png);
+      for (const extension of extensions) {
+        const file = `${base}.${extension}`;
+        await writeNew(file, files[extension]);
+        written.push(file);
+      }
       return;
     } catch (error) {
-      await fs.unlink(htmlPath);
+      await Promise.all(written.map(file => fs.unlink(file)));
       if (error.code !== 'EEXIST') throw error;
     }
   }
@@ -60,7 +60,7 @@ const READ_LAYOUT = `(async () => {
   };
 })()`;
 
-async function capturePng(window, sourceFile) {
+async function prepareCapture(window, sourceFile) {
   window.setContentSize(MIN_WIDTH, 480);
   await window.loadFile(sourceFile);
   const deadline = Date.now() + 12000;
@@ -87,33 +87,50 @@ async function capturePng(window, sourceFile) {
     layout = await window.webContents.executeJavaScript(READ_LAYOUT);
   }
   if (layout.height > layout.viewportHeight + 1) throw new Error('图表超过本机可截图的高度。');
-  const image = await window.webContents.capturePage(
-    { x: 0, y: 0, width: layout.width, height: Math.min(layout.height, layout.viewportHeight) },
-    { stayHidden: true });
-  if (image.isEmpty()) throw new Error('未能生成 PNG 图像。');
-  return image.toPNG();
+  return { x: 0, y: 0, width: layout.width, height: Math.min(layout.height, layout.viewportHeight) };
 }
 
-async function exportDiagrams({ remote, blocks, basename, defaultPath, renderHtml, progress, isActive }) {
+async function captureFormats(window, rect, formats, files) {
+  const captures = [];
+  if (formats.includes('png') || formats.includes('jpeg')) {
+    captures.push(window.webContents.capturePage(rect, { stayHidden: true }).then(image => {
+      if (image.isEmpty()) throw new Error('未能生成位图。');
+      if (formats.includes('png')) files.png = image.toPNG();
+      if (formats.includes('jpeg')) files.jpeg = image.toJPEG(92);
+    }));
+  }
+  if (formats.includes('svg')) {
+    captures.push(window.webContents.executeJavaScript(`(${snapshotSvg})(${rect.width}, ${rect.height})`)
+      .then(svg => { files.svg = svg; }));
+  }
+  const results = await Promise.allSettled(captures);
+  return results.filter(result => result.status === 'rejected')
+    .map(({ reason }) => reason.message || String(reason));
+}
+
+async function exportDiagrams({ remote, blocks, basename, defaultPath, formats, renderHtml, progress, isActive }) {
   const selection = await remote.dialog.showOpenDialog(remote.getCurrentWindow(), {
     title: '选择 DIL 图导出文件夹', properties: ['openDirectory', 'createDirectory'], defaultPath,
   });
   if (selection.canceled || !selection.filePaths[0] || !isActive()) return null;
 
   const folder = selection.filePaths[0];
-  const scratch = await fs.mkdtemp(path.join(os.tmpdir(), 'obsidian-dil-'));
-  const sourceFile = path.join(scratch, 'diagram.html');
+  const needsImage = formats.some(format => format !== 'html');
   const failures = [];
-  let count = 0, window;
+  let count = 0, window, scratch, sourceFile;
   try {
-    window = new remote.BrowserWindow({
-      show: false, useContentSize: true, enableLargerThanScreen: true,
-      width: MIN_WIDTH, height: 480,
-      webPreferences: {
-        sandbox: true, nodeIntegration: false, contextIsolation: true,
-        backgroundThrottling: false, offscreen: true,
-      },
-    });
+    if (needsImage) {
+      scratch = await fs.mkdtemp(path.join(os.tmpdir(), 'obsidian-dil-'));
+      sourceFile = path.join(scratch, 'diagram.html');
+      window = new remote.BrowserWindow({
+        show: false, useContentSize: true, enableLargerThanScreen: true,
+        width: MIN_WIDTH, height: 480,
+        webPreferences: {
+          sandbox: true, nodeIntegration: false, contextIsolation: true,
+          backgroundThrottling: false, offscreen: true,
+        },
+      });
+    }
     for (const [index, source] of blocks.entries()) {
       if (!isActive()) break;
       progress(index + 1, blocks.length);
@@ -121,11 +138,23 @@ async function exportDiagrams({ remote, blocks, basename, defaultPath, renderHtm
       const name = `${basename} - DIL ${order}`;
       try {
         const html = renderHtml(source, name);
-        await fs.writeFile(sourceFile, html);
-        const png = await capturePng(window, sourceFile);
+        const files = {};
+        if (formats.includes('html')) files.html = html;
+        if (needsImage) {
+          try {
+            await fs.writeFile(sourceFile, html);
+            const rect = await prepareCapture(window, sourceFile);
+            const errors = await captureFormats(window, rect, formats, files);
+            if (errors.length) failures.push({ order, message: errors.join(' / ') });
+          } catch (error) {
+            failures.push({ order, message: error.message || String(error) });
+          }
+        }
         if (!isActive()) break;
-        await writePair(folder, name, html, png);
-        count++;
+        if (Object.keys(files).length) {
+          await writeFiles(folder, name, files);
+          count++;
+        }
       } catch (error) {
         failures.push({ order, message: error.message || String(error) });
       }
@@ -135,10 +164,10 @@ async function exportDiagrams({ remote, blocks, basename, defaultPath, renderHtm
     try {
       window?.destroy();
     } finally {
-      await fs.unlink(sourceFile).catch(error => { if (error.code !== 'ENOENT') throw error; });
-      await fs.rmdir(scratch);
+      if (sourceFile) await fs.unlink(sourceFile).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      if (scratch) await fs.rmdir(scratch);
     }
   }
 }
 
-module.exports = { exportDiagrams, writePair };
+module.exports = { exportDiagrams, writeFiles };

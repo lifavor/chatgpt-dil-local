@@ -88,7 +88,7 @@ function parseNodes(ctx, closeTag) {
           const content = match[2];
           const value = decodeEntities(content.startsWith(' ') && content.endsWith(' ') && /\S/.test(content)
             ? content.slice(1, -1) : content);
-          nodes.push({ type:'element', name:'code', attrs:[], pos, end:ctx.i, closed:true,
+          nodes.push({ type:'element', name:'code', attrs:[], pos, end:ctx.i, closed:true, inlineCode:true,
             children:[{ type:'text', value, pos:pos+match[1].length, raw:true }] });
         } else if (textStart < 0) {
           textStart = pos;

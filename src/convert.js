@@ -53,9 +53,19 @@ function convertMarkdown(source) {
   const equations = text => {
     const ranges = protectedRanges(text);
     let result = '', at = 0;
-    const math = s => s.replace(/\\\[\s*([\s\S]*?)\s*\\\]/g, (_, x) => '\n$$\n' + x + '\n$$\n').replace(/\\\(([\s\S]*?)\\\)/g, (_, x) => '$' + x + '$');
-    for (const [a, b] of ranges) { result += math(text.slice(at, a)) + text.slice(a, b); at = b; }
-    return result + math(text.slice(at));
+    const firstLineEnd = text.indexOf('\n');
+    const newline = text[firstLineEnd - 1] === '\r' ? '\r\n' : '\n';
+    const math = (s, start) => s.replace(/\\\[\s*([\s\S]*?)\s*\\\]|\\\(([\s\S]*?)\\\)/g,
+      (match, display, inline, offset) => {
+        if (inline !== undefined) return '$' + inline + '$';
+        const position = start + offset;
+        const lineStart = position === 0 ? 0 : text.lastIndexOf('\n', position - 1) + 1;
+        const before = /^ {0,3}$/.test(text.slice(lineStart, position)) ? '' : newline;
+        const after = /^[ \t]*(?:\r?\n|$)/.test(text.slice(position + match.length)) ? '' : newline;
+        return before + '$$' + newline + display + newline + '$$' + after;
+      });
+    for (const [a, b] of ranges) { result += math(text.slice(at, a), at) + text.slice(a, b); at = b; }
+    return result + math(text.slice(at), at);
   };
   let result = '', at = 0, blockCount = 0;
   for (const span of spans) {

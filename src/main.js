@@ -6,14 +6,17 @@ const { exportDiagrams } = require('./export');
 const BUNDLE = require('../frame-bundle.json');
 const hash = s => crypto.createHash('sha256').update(s).digest('hex');
 const inertJson = value => JSON.stringify(value).replace(/</g, '\\u003c');
+const EXPORT_FORMATS = ['html', 'png', 'jpeg', 'svg'];
 const DEFAULTS = {
   autoImport: true,
   openConverted: true,
   importFolder: 'ChatGPT 导入',
   formulaOverflow: 'scroll',
   formulaScaleScope: 'formula',
+  exportFormats: ['html', 'png'],
 };
 const FORMULA_LAYOUT_CHANGED = 'chatgpt-dil-local:formula-layout-changed';
+const IMPORT_FORMAT_VERSION = 3;
 
 function frameHtml(source, state, token, formulaLayout, standalone) {
   const c = compile(source);
@@ -37,6 +40,7 @@ module.exports = class ChatGPTDil extends Plugin {
     // Accept the 0.1.0 state-only store without losing an existing slider value.
     this.data = stored.settings ? stored : { settings: {...DEFAULTS}, states: stored, imports: {} };
     this.data.settings = {...DEFAULTS, ...this.data.settings};
+    if (!Array.isArray(this.data.settings.exportFormats)) this.data.settings.exportFormats = DEFAULTS.exportFormats;
     this.data.states ||= {}; this.data.imports ||= {};
     this.pending = new Map(); this.converting = new Set(); this.loaded = true;
     this.registerMarkdownCodeBlockProcessor('chatgpt-dil', (source, el, ctx) => this.renderBlock(source, el, ctx));
@@ -48,7 +52,7 @@ module.exports = class ChatGPTDil extends Plugin {
       if (!checking) void this.convertFile(file, true, true).catch(e => this.showError(e));
       return true;
     }});
-    this.addCommand({ id: 'export-diagrams', name: '导出当前笔记的全部 DIL 图 (PNG + HTML)', checkCallback: checking => {
+    this.addCommand({ id: 'export-diagrams', name: '导出当前笔记的全部 DIL 图', checkCallback: checking => {
       const view = this.app.workspace.getActiveViewOfType(MarkdownView);
       if (!view?.file || this.exporting) return false;
       if (!checking) void this.exportCurrentNote(view).catch(error => this.showError(error));
@@ -81,6 +85,11 @@ module.exports = class ChatGPTDil extends Plugin {
     this.exporting = true;
     let notice;
     try {
+      const formats = EXPORT_FORMATS.filter(format => this.data.settings.exportFormats.includes(format));
+      if (!formats.length) {
+        new Notice('请先在 ChatGPT DIL Local 设置中勾选至少一种导出格式。');
+        return;
+      }
       const { file } = view;
       const markdown = view.getMode() === 'source' ? view.editor.getValue() : await this.app.vault.read(file);
       const blocks = collectDilBlocks(markdown);
@@ -93,7 +102,7 @@ module.exports = class ChatGPTDil extends Plugin {
       const dark = view.contentEl.ownerDocument.body.classList.contains('theme-dark');
       const formulaLayout = this.currentFormulaLayout();
       const result = await exportDiagrams({
-        remote, blocks, basename: file.basename,
+        remote, blocks, basename: file.basename, formats,
         defaultPath: this.app.vault.adapter.getBasePath?.(),
         isActive: () => this.loaded,
         progress: (index, total) => {
@@ -110,10 +119,10 @@ module.exports = class ChatGPTDil extends Plugin {
       });
       if (!result || !this.loaded) return;
       const { count, failures, folder } = result;
-      const success = `已导出 ${count} 张 DIL 图（PNG 和 HTML）\n${folder}`;
+      const success = `已导出 ${count} 张 DIL 图（所选格式：${formats.join('、').toUpperCase()}）\n${folder}`;
       if (failures.length) {
         console.error('ChatGPT DIL Local export:', failures);
-        new Notice(`${success}\n失败 ${failures.length} 张。图 ${failures[0].order}：${failures[0].message}`, 10000);
+        new Notice(`${success}\n有导出错误。图 ${failures[0].order}：${failures[0].message}`, 10000);
       } else new Notice(success, 7000);
     } finally {
       notice?.hide();
@@ -129,7 +138,7 @@ module.exports = class ChatGPTDil extends Plugin {
       if (/^---\r?\n[\s\S]*?^chatgpt_dil_generated: true\s*$/m.test(original)) return;
       const sourceHash = hash(original);
       const prev = this.data.imports[file.path];
-      if (prev?.sourceHash === sourceHash && prev.formatVersion === 2) {
+      if (prev?.sourceHash === sourceHash && prev.formatVersion === IMPORT_FORMAT_VERSION) {
         const existing = this.app.vault.getAbstractFileByPath(prev.output);
         if (existing instanceof TFile) { if (open) await this.app.workspace.getLeaf(false).openFile(existing, {state:{mode:'preview'}}); return existing; }
       }
@@ -157,7 +166,7 @@ module.exports = class ChatGPTDil extends Plugin {
         while (this.app.vault.getAbstractFileByPath(name)) name = stem + ' ' + n++ + '.md';
         output = await this.app.vault.create(normalizePath(name), content);
       }
-      this.data.imports[file.path] = {sourceHash, output: output.path, outputHash: hash(content), formatVersion:2};
+      this.data.imports[file.path] = {sourceHash, output: output.path, outputHash: hash(content), formatVersion:IMPORT_FORMAT_VERSION};
       await this.persist();
       new Notice(`已识别 ${result.blocks} 个 DIL 图块：${output.basename}`);
       if (open) await this.app.workspace.getLeaf(false).openFile(output, {state:{mode:'preview'}});
@@ -302,6 +311,23 @@ class DilSettings extends PluginSettingTab {
         .setValue(this.plugin.data.settings.formulaScaleScope)
         .onChange(value => updateFormulaSetting('formulaScaleScope', value)));
     scopeSetting.settingEl.style.display = this.plugin.data.settings.formulaOverflow === 'scale' ? '' : 'none';
+    new Setting(el).setName('DIL 图导出格式').setHeading();
+    const descriptions = {
+      html: '可离线打开并操作受支持的交互组件。',
+      png: '无损图片，适合公式和文字。',
+      jpeg: '压缩图片，文件扩展名为 .jpeg。',
+      svg: '可缩放的静态图片，适合在支持 SVG 内嵌 HTML 的浏览器中打开。',
+    };
+    for (const format of EXPORT_FORMATS) {
+      new Setting(el).setName(`导出 ${format.toUpperCase()}`).setDesc(descriptions[format])
+        .addToggle(toggle => toggle.setValue(this.plugin.data.settings.exportFormats.includes(format)).onChange(async enabled => {
+          const formats = new Set(this.plugin.data.settings.exportFormats);
+          if (enabled) formats.add(format);
+          else formats.delete(format);
+          this.plugin.data.settings.exportFormats = [...formats];
+          await this.plugin.persist();
+        }));
+    }
     new Setting(el).setName('文件选择器的导入文件夹').setDesc('相对于当前仓库。直接拖入仓库的文件仍保存在其原目录。').addText(t=>t.setValue(this.plugin.data.settings.importFolder).onChange(async v=>{this.plugin.data.settings.importFolder=v;await this.plugin.persist();}));
   }
 }

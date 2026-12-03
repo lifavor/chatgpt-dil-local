@@ -39,7 +39,8 @@ Add `lifavor/chatgpt-dil-local` in BRAT, select the fork release, and enable the
 - The frame's Content Security Policy blocks network requests. Scripts, styles, KaTeX fonts, and the renderer are bundled for offline use. External media inside a DIL frame is deliberately not loaded.
 - Preserves interaction state locally in the plugin's `data.json`. There is no telemetry, remote service, or self-updater.
 - Loads frames near the viewport and releases offscreen Workers, so long conversations do not start hundreds of active sandboxes at once.
-- Run **ChatGPT DIL Local → 导出当前笔记的全部 DIL 图 (PNG + HTML)** from the Obsidian command palette and choose an output folder. Each DIL block in the active note gets a PNG and a standalone HTML file that runs offline, including blocks outside the visible viewport. The images capture the initial appearance of the exported HTML, using the Obsidian theme and saved widget state.
+- In the plugin settings, select one or more export formats from HTML, PNG, JPEG and SVG. HTML and PNG are enabled by default.
+- Run **ChatGPT DIL Local → 导出当前笔记的全部 DIL 图** from the Obsidian command palette and choose an output folder. The command exports each DIL block in the active note, including blocks outside the visible viewport. HTML retains supported offline interactions. The images use the current Obsidian theme and saved widget state. SVG uses embedded HTML for layout and requires a compatible viewer such as Chromium.
 - Normal Markdown image/link behavior is still controlled by Obsidian. As with other desktop plugins, the plugin itself has host application permissions; iframe isolation is not a claim that the plugin has no vault access.
 
 ## Supported scope and limitations

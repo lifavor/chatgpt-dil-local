@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2-fix3
+
+- Keep uniform DIL grids balanced as the view narrows. The CSA example's 16 KV cells export in four rows of four at the standard image width.
+- Select offline interactive HTML, PNG, JPEG and SVG independently in the export settings. HTML and PNG are enabled by default. SVG uses embedded HTML to preserve the diagram layout in compatible viewers.
+- Render Markdown bold around interpolated values such as `C1`, and keep inline code inside its original list item in DIL cards.
+- Preserve existing spacing around display math when converting ChatGPT Markdown to an Obsidian companion note.
+
 ## 0.2.2-fix2
 
 - Export every DIL diagram in the active note as a PNG and a standalone, offline interactive HTML file.

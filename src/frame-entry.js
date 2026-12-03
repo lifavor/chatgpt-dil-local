@@ -2,6 +2,7 @@ import { mount, FACTORIES } from '../vendor/renderer/index.js';
 import katex from 'katex';
 import {installSpecialComponents} from './special-components.js';
 import { layoutFormulas, setSvgFontSize } from './formula-layout.js';
+import { layoutGrids } from './grid-layout.js';
 
 // Extend the MIT replica with the equation and SVG vocabulary in this archive.
 FACTORIES.math = (props) => {
@@ -61,10 +62,11 @@ const payload = JSON.parse(document.getElementById('payload').textContent);
 const root = document.getElementById('root');
 let formulaSettings = payload.formulaLayout;
 let layoutRequest = 0;
-function scheduleFormulaLayout() {
+function scheduleLayout() {
   if (layoutRequest) return;
   layoutRequest = requestAnimationFrame(() => {
     layoutRequest = 0;
+    layoutGrids(root);
     layoutFormulas(root, formulaSettings);
   });
 }
@@ -91,7 +93,7 @@ window.addEventListener('message', event => {
   if (event.source !== parent || theme?.token !== payload.token) return;
   if (theme.channel === 'obsidian-chatgpt-dil-formula-layout') {
     formulaSettings = theme.formulaLayout;
-    scheduleFormulaLayout();
+    scheduleLayout();
     return;
   }
   if (theme.channel !== 'obsidian-chatgpt-dil-theme') return;
@@ -127,7 +129,7 @@ data.port1.onmessage = e => {
         arm(); worker.postMessage({ __dilWorker: true, kind: 'trigger', fnId, args });
       } });
       else view.update(m.tree);
-      scheduleFormulaLayout();
+      scheduleLayout();
       document.body.dataset.ready = 'true';
       report({ type: 'ready' });
       resize();
@@ -149,10 +151,10 @@ new ResizeObserver(([entry]) => {
   const width = entry.contentRect.width;
   if (width !== previousWidth) {
     previousWidth = width;
-    scheduleFormulaLayout();
+    scheduleLayout();
   }
 }).observe(root);
-document.fonts.addEventListener('loadingdone', scheduleFormulaLayout);
+document.fonts.addEventListener('loadingdone', scheduleLayout);
 window.addEventListener('pagehide', () => {
   if (layoutRequest) cancelAnimationFrame(layoutRequest);
   clearTimeout(watchdog);

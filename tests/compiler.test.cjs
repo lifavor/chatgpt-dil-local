@@ -15,6 +15,31 @@ test('nested state and derived values retain their authored initial output',()=>
   assert.equal(c.diagnostics.length,0);assert.deepEqual(c.stateKeys,['p']);
   assert.match(JSON.stringify(tree),/0.30/);assert.match(JSON.stringify(tree),/1.204/);
 });
+
+test('bold Markdown around DIL expressions includes their evaluated text', () => {
+  const source = '<box>{#each [1,2] as n}<box>**C{n}** and `**C{n}**`</box>{/each}</box>';
+  const { c, tree } = treeOfSynthetic(source);
+  assert.deepEqual(c.diagnostics, []);
+  const cards = tree.children.flat();
+  assert.deepEqual(JSON.parse(JSON.stringify(cards.map(card => card.children.filter(child => child?.tag)
+    .map(child => [child.tag, child.children.join('')])))), [
+    [['bold', 'C1'], ['code', '**C{n}**']],
+    [['bold', 'C2'], ['code', '**C{n}**']],
+  ]);
+});
+
+test('a DIL card keeps inline code tags within their Markdown list item', () => {
+  const { c, tree } = treeOfSynthetic('<box>说明。\n\n支持：\n- `&lt;box&gt;`、`&lt;row&gt;`、`&lt;grid&gt;` 等布局\n- 图表、公式、卡片\n</box>');
+  assert.deepEqual(c.diagnostics, []);
+  const [description, intro, list] = tree.children;
+  assert.equal(description.tag, 'text');
+  assert.equal(intro.children[0], '支持：');
+  assert.equal(list.tag, 'list');
+  assert.deepEqual(JSON.parse(JSON.stringify(list.children.map(item => item.tag))), ['list-item', 'list-item']);
+  const firstBullet = list.children[0].children[0].children;
+  assert.deepEqual(JSON.parse(JSON.stringify(firstBullet.filter(part => part?.tag).map(code => code.children[0]))), ['<box>', '<row>', '<grid>']);
+  assert.equal(firstBullet.at(-1), ' 等布局');
+});
 test('LaTeX braces in a layout become actual equations, including inline mode',()=>{
   const {c,tree}=treeOfSynthetic('<box>\\[H_{\\text{out}}=\\frac{8-3}{1}+1=6\\] and \\(x_{i}\\)</box>');
   assert.equal(c.diagnostics.length,0);const children=tree.children.filter(x=>x?.tag==='math');

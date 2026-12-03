@@ -22,19 +22,42 @@ const RULE = /^(-{3,}|\*{3,}|_{3,})$/;
 const FENCE = /^```[\w-]*$/;
 
 /** Inline markdown → array of text nodes and `bold` / `code` elements. */
-function inline(text, pos) {
+function inline(text, pos, readParts = value => value ? [{ type: 'text', value, pos }] : []) {
   const out = [];
   const re = /\*\*([^*]+)\*\*|`([^`]+)`/g;
   let last = 0;
   let m;
   while ((m = re.exec(text))) {
-    if (m.index > last) out.push({ type: 'text', value: text.slice(last, m.index), pos });
+    out.push(...readParts(text.slice(last, m.index)));
     const name = m[1] != null ? 'bold' : 'code';
-    out.push(el(name, [{ type: 'text', value: m[1] != null ? m[1] : m[2], pos }], pos));
+    out.push(el(name, readParts(m[1] ?? m[2]), pos));
     last = re.lastIndex;
   }
-  if (last < text.length) out.push({ type: 'text', value: text.slice(last), pos });
+  out.push(...readParts(text.slice(last)));
   return out;
+}
+
+// Carry inline code and DIL expressions through Markdown parsing as opaque tokens.
+function lowerInlineRun(nodes, document = false) {
+  const pos = nodes[0].pos;
+  const literal = nodes.filter(node => node.type === 'text').map(node => node.value).join('');
+  let marker = '\ue000\ue001';
+  while (literal.includes(marker)) marker = '\ue000' + marker;
+  let text = '';
+  const values = [];
+  for (const node of nodes) {
+    if (node.type !== 'text') {
+      text += marker + values.length + marker;
+      values.push(node);
+    } else {
+      text += document ? node.value.replace(/\s*\n\s*/g, ' ') : node.value;
+    }
+  }
+  const parseInline = value => inline(value, pos, prose => prose.split(marker).flatMap((part, index) => {
+    if (index % 2) return [values[Number(part)]];
+    return part ? [{ type: 'text', value: part, pos }] : [];
+  }));
+  return !document && hasBlockSyntax(text) ? lowerBlock(text, pos, parseInline) : parseInline(text);
 }
 
 function el(name, children, pos, attrs = []) {
@@ -47,13 +70,13 @@ const attr = (name, value) => ({ name, kind: 'string', value });
  * Lower one prose text run into block elements. Consecutive non-blank lines form a
  * paragraph; list items group into one list; headings and rules stand alone.
  */
-function lowerBlock(text, pos) {
+function lowerBlock(text, pos, parseInline = value => inline(value, pos)) {
   const out = [];
   let para = [];
   let list = null;
 
   const flushPara = () => {
-    if (para.length) out.push(el('text', inline(para.join(' '), pos), pos));
+    if (para.length) out.push(el('text', parseInline(para.join(' ')), pos));
     para = [];
   };
   const flushList = () => {
@@ -70,7 +93,7 @@ function lowerBlock(text, pos) {
     if ((m = HEADING.exec(line))) {
       flushPara(); flushList();
       const size = m[1].length <= 2 ? 'lg' : 'md';
-      out.push(el('title', inline(m[2], pos), pos, [attr('size', size)]));
+      out.push(el('title', parseInline(m[2]), pos, [attr('size', size)]));
     } else if (RULE.test(line)) {
       flushPara(); flushList();
       out.push(el('divider', [], pos));
@@ -81,7 +104,7 @@ function lowerBlock(text, pos) {
         flushList();
         list = { marker, node: el('list', [], pos, marker === 'number' ? [attr('marker', 'number')] : []) };
       }
-      list.node.children.push(el('list-item', [el('text', inline(m[1], pos), pos)], pos));
+      list.node.children.push(el('list-item', [el('text', parseInline(m[1]), pos)], pos));
     } else {
       flushList();
       para.push(line);
@@ -104,15 +127,20 @@ function lowerBlock(text, pos) {
 function lowerMarkdown(nodes, { document = true } = {}) {
   if (document) return lowerDocument(nodes);
   const out = [];
+  let run = [];
+  const flush = () => {
+    if (run.length) out.push(...lowerInlineRun(run));
+    run = [];
+  };
   for (const n of nodes) {
-    if (n.type === 'text') {
-      if (n.raw || !/\S/.test(n.value)) out.push(n);
-      else if (hasBlockSyntax(n.value)) out.push(...lowerBlock(n.value, n.pos));
-      else out.push(...inline(n.value, n.pos));
-    } else {
-      out.push(lowerChildren(n, false));
+    if (n.type === 'expr' || n.inlineCode || (n.type === 'text' && !n.raw)) {
+      run.push(n);
+      continue;
     }
+    flush();
+    out.push(n.type === 'text' ? n : lowerChildren(n, false));
   }
+  flush();
   return out;
 }
 
@@ -132,9 +160,7 @@ function lowerDocument(nodes) {
       // pure prose: full block lowering on the concatenated text
       out.push(...lowerBlock(run.map((n) => n.value).join(''), run[0].pos));
     } else {
-      const parts = [];
-      for (const n of run) parts.push(...(n.type === 'text' ? inline(n.value.replace(/\s*\n\s*/g, ' '), n.pos) : [n]));
-      out.push(el('text', parts, run[0].pos));
+      out.push(el('text', lowerInlineRun(run, true), run[0].pos));
     }
     run = [];
   };

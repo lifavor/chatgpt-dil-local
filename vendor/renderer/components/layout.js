@@ -1,6 +1,8 @@
 /** Layout: box / row / column / grid / card / divider / spacer. */
 import { el, cls, space, length, justifyToken, applyCommon } from '../dom.js';
 
+export const GRID_MIN_TRACK_WIDTH = 160;
+
 function applyBackgroundColor(node, value) {
   node.style.backgroundColor = typeof value === 'string' && CSS.supports('background-color', value) ? value : '';
 }
@@ -45,8 +47,9 @@ export default {
     function update(p) {
       applyCommon(node, p);
       const cols = Number(p.columns) || 2;
+      node.dataset.dilColumns = cols;
       // collapse to one column on narrow screens: auto-fit with a floor per column
-      node.style.gridTemplateColumns = `repeat(auto-fit, minmax(min(100%, max(160px, calc((100% - ${cols - 1} * var(--gap, 12px)) / ${cols}))), 1fr))`;
+      node.style.gridTemplateColumns = `repeat(auto-fit, minmax(min(100%, max(${GRID_MIN_TRACK_WIDTH}px, calc((100% - ${cols - 1} * var(--gap, 12px)) / ${cols}))), 1fr))`;
       node.style.setProperty('--gap', space(p.gap) || '12px');
       node.style.gap = space(p.gap) || '12px';
     }
