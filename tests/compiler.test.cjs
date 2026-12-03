@@ -23,7 +23,7 @@ test('LaTeX braces in a layout become actual equations, including inline mode',(
 
 test('the exported CSA tables render every cell, including zero', () => {
   const markdown = convertMarkdown(fs.readFileSync('demo/deepseek-v4-csa.md', 'utf8')).markdown;
-  const blocks = [...markdown.matchAll(/```chatgpt-dil\n([\s\S]*?)\n```/g)].map(m => m[1]);
+  const blocks = [...markdown.matchAll(/^```chatgpt-dil\r?\n([\s\S]*?)\r?\n^```\r?$/gm)].map(m => m[1]);
   const {c, tree} = treeOfSynthetic(blocks.find(block => block.includes('真正被压缩的内容')));
   assert.deepEqual(c.diagnostics, []);
   const bodies = tree.children.filter(node => node?.tag === 'table').map(table =>
