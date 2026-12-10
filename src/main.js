@@ -18,19 +18,23 @@ const DEFAULTS = {
 const FORMULA_LAYOUT_CHANGED = 'chatgpt-dil-local:formula-layout-changed';
 const IMPORT_FORMAT_VERSION = 3;
 
-function frameHtml(source, state, token, formulaLayout, standalone) {
+function frameHtml(source, state, token, formulaLayout, theme, standalone) {
   const c = compile(source);
-  const payload = { compiled: { code: c.code, constants: c.constants, appData: c.appData }, state, token, formulaLayout, standalone };
+  const payload = { compiled: { code: c.code, constants: c.constants, appData: c.appData }, state, token, formulaLayout, theme, standalone };
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob: data:; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'"><style>${BUNDLE.css}</style></head><body><div id="error" hidden></div><div id="root" class="dil-root"></div><script type="application/json" id="payload">${inertJson(payload)}</script><script type="application/json" id="worker-source">${inertJson(BUNDLE.worker)}</script><script>${BUNDLE.js.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
 }
 
-function themeColors(el, includeBackground = false) {
-  const styles = el.ownerDocument.defaultView.getComputedStyle(el);
+function readTheme(el, includeBackground = false) {
+  const doc = el.ownerDocument;
+  const styles = doc.defaultView.getComputedStyle(el);
   return {
-    text: styles.getPropertyValue('--text-normal').trim(),
-    'text-secondary': styles.getPropertyValue('--text-muted').trim(),
-    'text-tertiary': styles.getPropertyValue('--text-faint').trim(),
-    ...(includeBackground ? { background: styles.getPropertyValue('--background-primary').trim() } : {}),
+    dark: doc.body.classList.contains('theme-dark'),
+    colors: {
+      text: styles.getPropertyValue('--text-normal').trim(),
+      'text-secondary': styles.getPropertyValue('--text-muted').trim(),
+      'text-tertiary': styles.getPropertyValue('--text-faint').trim(),
+      ...(includeBackground ? { background: styles.getPropertyValue('--background-primary').trim() } : {}),
+    },
   };
 }
 
@@ -98,8 +102,7 @@ module.exports = class ChatGPTDil extends Plugin {
         return;
       }
       const remote = require('@electron/remote');
-      const colors = themeColors(view.contentEl, true);
-      const dark = view.contentEl.ownerDocument.body.classList.contains('theme-dark');
+      const theme = readTheme(view.contentEl, true);
       const formulaLayout = this.currentFormulaLayout();
       const result = await exportDiagrams({
         remote, blocks, basename: file.basename, formats,
@@ -114,7 +117,7 @@ module.exports = class ChatGPTDil extends Plugin {
           const body = source.trimEnd();
           const states = this.data.states;
           const state = states[hash(source)] ?? states[hash(body)] ?? states[hash(body + '\n')];
-          return frameHtml(source, state, crypto.randomBytes(16).toString('hex'), formulaLayout, { title, colors, dark });
+          return frameHtml(source, state, crypto.randomBytes(16).toString('hex'), formulaLayout, theme, { title });
         },
       });
       if (!result || !this.loaded) return;
@@ -212,7 +215,7 @@ module.exports = class ChatGPTDil extends Plugin {
       frame.contentWindow?.postMessage({
         channel: 'obsidian-chatgpt-dil-theme',
         token,
-        colors: themeColors(el),
+        theme: readTheme(el),
       }, '*');
     };
     const themeChanged = workspace.on('css-change', syncTheme);
@@ -245,8 +248,7 @@ module.exports = class ChatGPTDil extends Plugin {
           frame.style.height=height+'px';el.insertBefore(frame,status);
           missing.clear();status.hidden=false;status.textContent='正在本地渲染交互图…';
           try {
-            frame.addEventListener('load', syncTheme, {once:true});
-            frame.srcdoc=frameHtml(source, this.data.states[key], token, formulaLayout());
+            frame.srcdoc=frameHtml(source, this.data.states[key], token, formulaLayout(), readTheme(el));
             const options = { attributes: true, attributeFilter: ['class'] };
             themeObserver.observe(el.ownerDocument.body, options);
             themeObserver.observe(el.ownerDocument.documentElement, options);

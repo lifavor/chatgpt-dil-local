@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2-fix5
+
+- Match the Obsidian light or dark mode when opening DIL diagrams and switching themes, even when the system uses a different mode.
+- Use the active Obsidian palette in standalone HTML and image exports.
+
 ## 0.2.2-fix4
 
 - Render the `brain`, `list-checks`, and `wrench` DIL icons so existing notes can display them without a new ChatGPT export.

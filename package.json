@@ -1,6 +1,6 @@
 {
   "name": "chatgpt-dil-local",
-  "version": "0.2.2-fix4",
+  "version": "0.2.2-fix5",
   "private": true,
   "description": "Offline interactive diagrams from ChatGPT Markdown exports for Obsidian.",
   "license": "MIT",

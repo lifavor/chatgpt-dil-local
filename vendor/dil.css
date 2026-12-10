@@ -4,10 +4,11 @@
    The sandbox cannot style anything: it emits tags and props, and every visual
    decision is made here. That keeps generated interfaces consistent with the product
    they live in. Visual language follows ChatGPT: neutral greys, soft 1px borders,
-   generous radius, one accent. Light and dark follow the system.
+   generous radius, one accent. Light and dark follow the Obsidian theme.
    ============================================================================= */
 
 .dil-root {
+  color-scheme: light;
   --dil-bg: #ffffff;
   --dil-surface: #ffffff;
   --dil-surface-2: #f9f9f9;
@@ -39,33 +40,32 @@
   -webkit-font-smoothing: antialiased;
 }
 
-@media (prefers-color-scheme: dark) {
-  .dil-root {
-    --dil-bg: #212121;
-    --dil-surface: #2a2a2a;
-    --dil-surface-2: #262626;
-    --dil-sunken: #1b1b1b;
-    --dil-hover: #353535;
-    --dil-border: #383838;
-    --dil-border-strong: #4a4a4a;
-    --dil-text: #ececec;
-    --dil-text-secondary: #b4b4b4;
-    --dil-text-tertiary: #8a8a8a;
-    --dil-accent: #ececec;
-    --dil-accent-fg: #0d0d0d;
-    --dil-link: #7ab7ff;
-    --dil-success: #3ecf8e;
-    --dil-warning: #f2b04c;
-    --dil-danger: #ff6b6b;
-    --dil-info: #7ab7ff;
-    --dil-chart-1: #60a5fa;
-    --dil-chart-2: #34d399;
-    --dil-chart-3: #fbbf24;
-    --dil-chart-4: #f87171;
-    --dil-chart-5: #a78bfa;
-    --dil-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-    --dil-focus: 0 0 0 3px rgba(255, 255, 255, 0.1);
-  }
+.dil-root[data-dil-theme="dark"] {
+  color-scheme: dark;
+  --dil-bg: #212121;
+  --dil-surface: #2a2a2a;
+  --dil-surface-2: #262626;
+  --dil-sunken: #1b1b1b;
+  --dil-hover: #353535;
+  --dil-border: #383838;
+  --dil-border-strong: #4a4a4a;
+  --dil-text: #ececec;
+  --dil-text-secondary: #b4b4b4;
+  --dil-text-tertiary: #8a8a8a;
+  --dil-accent: #ececec;
+  --dil-accent-fg: #0d0d0d;
+  --dil-link: #7ab7ff;
+  --dil-success: #3ecf8e;
+  --dil-warning: #f2b04c;
+  --dil-danger: #ff6b6b;
+  --dil-info: #7ab7ff;
+  --dil-chart-1: #60a5fa;
+  --dil-chart-2: #34d399;
+  --dil-chart-3: #fbbf24;
+  --dil-chart-4: #f87171;
+  --dil-chart-5: #a78bfa;
+  --dil-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --dil-focus: 0 0 0 3px rgba(255, 255, 255, 0.1);
 }
 
 .dil-root *,

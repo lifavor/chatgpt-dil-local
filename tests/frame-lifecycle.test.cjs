@@ -8,6 +8,7 @@ const Plugin=require('../main.js');Module._load=load;
 test('scrolling away releases the frame; returning creates a fresh frame seeded with saved widget state',()=>{
   const listeners=new Set(), workspaceEvents=new Map(), messages=[];
   let observer,life,themeObserver;
+  let dark=true;
   let colors={'--text-normal':'#eee','--text-muted':'#aaa','--text-faint':'#888'};
   const hostWindow={
     addEventListener:(type,fn)=>listeners.add(fn),
@@ -17,7 +18,7 @@ test('scrolling away releases the frame; returning creates a fresh frame seeded 
   };
   global.IntersectionObserver=class {constructor(fn){this.callback=fn;observer=this;}observe(){}disconnect(){this.closed=true;}};
   const elements=[];
-  const el={style:{},ownerDocument:{defaultView:hostWindow,body:{},documentElement:{}},createEl(tag){
+  const el={style:{},ownerDocument:{defaultView:hostWindow,body:{classList:{contains:name=>name==='theme-dark'&&dark}},documentElement:{}},createEl(tag){
     const n={tag,style:{},contentWindow:{postMessage(message){messages.push(message);}},addEventListener(){},remove(){this.removed=true;}};
     elements.push(n);return n;
   },insertBefore(){}};
@@ -29,11 +30,13 @@ test('scrolling away releases the frame; returning creates a fresh frame seeded 
   const payload=frame=>JSON.parse(/id="payload">([\s\S]*?)<\/script>/.exec(frame.srcdoc)[1]);
   const firstPayload=payload(first);const state={__localComponents:{numberLine:{x:2.5}}};
   assert.deepEqual(firstPayload.formulaLayout,{overflow:'scroll',scope:'formula'});
+  assert.deepEqual(firstPayload.theme,{dark:true,colors:{text:'#eee','text-secondary':'#aaa','text-tertiary':'#888'}});
   for(const fn of listeners)fn({source:first.contentWindow,data:{channel:'obsidian-chatgpt-dil',token:firstPayload.token,type:'ready'}});
-  assert.deepEqual(messages.at(-1),{channel:'obsidian-chatgpt-dil-theme',token:firstPayload.token,colors:{text:'#eee','text-secondary':'#aaa','text-tertiary':'#888'}});
+  assert.deepEqual(messages.at(-1),{channel:'obsidian-chatgpt-dil-theme',token:firstPayload.token,theme:firstPayload.theme});
+  dark=false;
   colors={'--text-normal':'#222','--text-muted':'#555','--text-faint':'#777'};
   themeObserver.callback();
-  assert.deepEqual(messages.at(-1).colors,{text:'#222','text-secondary':'#555','text-tertiary':'#777'});
+  assert.deepEqual(messages.at(-1).theme,{dark:false,colors:{text:'#222','text-secondary':'#555','text-tertiary':'#777'}});
   p.data.settings.formulaOverflow='scale';
   p.data.settings.formulaScaleScope='block-formulas';
   workspaceEvents.get('chatgpt-dil-local:formula-layout-changed')();
@@ -42,6 +45,7 @@ test('scrolling away releases the frame; returning creates a fresh frame seeded 
   observer.callback([{isIntersecting:false}]);assert.equal(first.removed,true);
   observer.callback([{isIntersecting:true}]);const second=elements.filter(n=>n.tag==='iframe')[1];
   assert.notEqual(first,second);assert.notEqual(payload(second).token,firstPayload.token);assert.deepEqual(payload(second).state,state);
+  assert.equal(payload(second).theme.dark,false);
   assert.deepEqual(payload(second).formulaLayout,{overflow:'scale',scope:'block-formulas'});
   workspaceEvents.get('css-change')();
   assert.equal(messages.at(-1).token,payload(second).token);

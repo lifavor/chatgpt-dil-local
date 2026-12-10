@@ -70,7 +70,9 @@ function scheduleLayout() {
     layoutFormulas(root, formulaSettings);
   });
 }
-function applyThemeText(colors) {
+function applyTheme({ dark, colors }) {
+  const mode = dark ? 'dark' : 'light';
+  if (root.dataset.dilTheme !== mode) root.dataset.dilTheme = mode;
   for (const name of ['text', 'text-secondary', 'text-tertiary']) {
     const color = colors?.[name];
     const property = '--dil-' + name;
@@ -78,26 +80,25 @@ function applyThemeText(colors) {
     else root.style.removeProperty(property);
   }
 }
+applyTheme(payload.theme);
 if (payload.standalone) {
-  const { title, colors, dark } = payload.standalone;
-  document.title = title;
-  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-  const background = colors?.background;
+  document.title = payload.standalone.title;
+  document.documentElement.style.colorScheme = root.dataset.dilTheme;
+  const background = payload.theme.colors.background;
   if (typeof background === 'string' && CSS.supports('color', background)) {
     document.documentElement.style.backgroundColor = background;
   }
-  applyThemeText(colors);
 }
 window.addEventListener('message', event => {
-  const theme = event.data;
-  if (event.source !== parent || theme?.token !== payload.token) return;
-  if (theme.channel === 'obsidian-chatgpt-dil-formula-layout') {
-    formulaSettings = theme.formulaLayout;
+  const message = event.data;
+  if (event.source !== parent || message?.token !== payload.token) return;
+  if (message.channel === 'obsidian-chatgpt-dil-formula-layout') {
+    formulaSettings = message.formulaLayout;
     scheduleLayout();
     return;
   }
-  if (theme.channel !== 'obsidian-chatgpt-dil-theme') return;
-  applyThemeText(theme.colors);
+  if (message.channel !== 'obsidian-chatgpt-dil-theme') return;
+  applyTheme(message.theme);
 });
 const errorBox = document.getElementById('error');
 const workerSource = JSON.parse(document.getElementById('worker-source').textContent);
