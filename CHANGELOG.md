@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2-fix4
+
+- Render the `brain`, `list-checks`, and `wrench` DIL icons so existing notes can display them without a new ChatGPT export.
+- Add a repository skill for identifying where an issue first appears in the ChatGPT export, Obsidian rendering, or plugin diagram export workflow.
+
 ## 0.2.2-fix3
 
 - Keep uniform DIL grids balanced as the view narrows. The CSA example's 16 KV cells export in four rows of four at the standard image width.
