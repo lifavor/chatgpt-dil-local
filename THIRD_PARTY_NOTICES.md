@@ -20,6 +20,18 @@
 
 These are build-time dependencies. They are not embedded as application runtimes. Exact versions are recorded in `package-lock.json`.
 
+## Lucide Static
+
+- Source: https://github.com/lucide-icons/lucide
+- Copyright (c) 2026 Lucide Icons and Contributors. ISC license, with MIT-licensed Feather-derived icons.
+- The build bundles SVG paths for offline named icons. It includes the complete license text in the release's `THIRD_PARTY_NOTICES.md`.
+
+## Acorn and noble-hashes
+
+- [Acorn](https://github.com/acornjs/acorn) parses DIL JavaScript fragments for syntax validation. It is MIT licensed.
+- [noble-hashes](https://github.com/paulmillr/noble-hashes) computes compatible SHA-256 identifiers for notes and widget state on desktop and mobile. It is MIT licensed.
+- The release includes both license texts in `THIRD_PARTY_NOTICES.md`.
+
 ## ChatGPT Exporter userscript
 
 - Source: https://github.com/pionxzh/chatgpt-exporter

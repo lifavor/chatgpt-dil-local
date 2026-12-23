@@ -61,7 +61,7 @@ function compile(source, options = {}) {
   // Prose is lowered to title/text/list elements for the program; the fallback keeps
   // the original markdown, which is what a non-sandbox client should show anyway.
   const lowered = lowerMarkdown(nodes);
-  const { tree, constants, components, shimSources, resolutions, invalid } = createGenerator().generate(lowered);
+  const { tree, constants, components, iconNames, shimSources, resolutions, invalid } = createGenerator().generate(lowered);
   const stmtNodes = bodyStatements(nodes);
   const declared = stmtNodes.flatMap((n) => splitStatements(n.code));
   // Repairs for common model mistakes; each is reported next to the parse diagnostics.
@@ -106,6 +106,7 @@ function compile(source, options = {}) {
     constants,
     constantCount: Object.keys(constants).length,
     requiredComponents: components,
+    iconNames,
     // Shipped next to the code: one entry per host component occurrence, keyed by the
     // id the compiled code passes as `__resolutionId`.
     appData: { opGenui: { componentResults: resolutions, modelDataBindings: options.modelDataBindings || {} } },

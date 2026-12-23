@@ -30,6 +30,7 @@ test('scrolling away releases the frame; returning creates a fresh frame seeded 
   const payload=frame=>JSON.parse(/id="payload">([\s\S]*?)<\/script>/.exec(frame.srcdoc)[1]);
   const firstPayload=payload(first);const state={__localComponents:{numberLine:{x:2.5}}};
   assert.deepEqual(firstPayload.formulaLayout,{overflow:'scroll',scope:'formula'});
+  assert.deepEqual(firstPayload.icons,{});
   assert.deepEqual(firstPayload.theme,{dark:true,colors:{text:'#eee','text-secondary':'#aaa','text-tertiary':'#888'}});
   for(const fn of listeners)fn({source:first.contentWindow,data:{channel:'obsidian-chatgpt-dil',token:firstPayload.token,type:'ready'}});
   assert.deepEqual(messages.at(-1),{channel:'obsidian-chatgpt-dil-theme',token:firstPayload.token,theme:firstPayload.theme});

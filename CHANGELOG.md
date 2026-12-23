@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2-fix6
+
+- Use one Obsidian package for desktop and the Android and iOS preview. Mobile devices can read and interact with supported DIL diagrams offline. Desktop keeps diagram file export.
+- Restore sized legend swatches, `2xs` labels, striped Padding areas, and individual corner radii in exported KV diagrams.
+- Bundle Lucide Static for offline named icons and improve keyboard focus indicators in both color schemes.
+
 ## 0.2.2-fix5
 
 - Match the Obsidian light or dark mode when opening DIL diagrams and switching themes, even when the system uses a different mode.

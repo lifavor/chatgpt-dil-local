@@ -1,10 +1,11 @@
-const { Plugin, MarkdownRenderChild, MarkdownView, PluginSettingTab, Setting, Notice, TFile, normalizePath } = require('obsidian');
-const crypto = require('node:crypto');
+const { Plugin, MarkdownRenderChild, MarkdownView, PluginSettingTab, Setting, Notice, Platform, TFile, normalizePath } = require('obsidian');
+const { sha256 } = require('@noble/hashes/sha2');
+const { bytesToHex, utf8ToBytes } = require('@noble/hashes/utils');
 const { compile } = require('../vendor/compiler');
 const { convertMarkdown, collectDilBlocks } = require('./convert');
-const { exportDiagrams } = require('./export');
 const BUNDLE = require('../frame-bundle.json');
-const hash = s => crypto.createHash('sha256').update(s).digest('hex');
+const hash = text => bytesToHex(sha256(utf8ToBytes(text)));
+const frameToken = () => bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
 const inertJson = value => JSON.stringify(value).replace(/</g, '\\u003c');
 const EXPORT_FORMATS = ['html', 'png', 'jpeg', 'svg'];
 const DEFAULTS = {
@@ -20,8 +21,16 @@ const IMPORT_FORMAT_VERSION = 3;
 
 function frameHtml(source, state, token, formulaLayout, theme, standalone) {
   const c = compile(source);
-  const payload = { compiled: { code: c.code, constants: c.constants, appData: c.appData }, state, token, formulaLayout, theme, standalone };
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob: data:; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'"><style>${BUNDLE.css}</style></head><body><div id="error" hidden></div><div id="root" class="dil-root"></div><script type="application/json" id="payload">${inertJson(payload)}</script><script type="application/json" id="worker-source">${inertJson(BUNDLE.worker)}</script><script>${BUNDLE.js.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
+  // Literal names only need their own paths. Expressions may choose any icon at runtime.
+  const icons = c.iconNames === null ? BUNDLE.icons : Object.fromEntries(c.iconNames
+    .filter(name => Object.hasOwn(BUNDLE.icons, name)).map(name => [name, BUNDLE.icons[name]]));
+  const payload = {
+    compiled: { code: c.code, constants: c.constants, appData: c.appData, fallbackMarkdown: c.fallbackMarkdown },
+    state, token, formulaLayout, theme, standalone, icons,
+  };
+  const iconNotice = standalone && (c.iconNames === null || Object.keys(icons).length)
+    ? `<script type="application/json" id="icon-license">${inertJson(BUNDLE.iconLicense)}</script>` : '';
+  return `<!doctype html><html><head><meta charset="utf-8">${iconNotice}<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob: data:; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'"><style>${BUNDLE.css}</style></head><body><div id="error" hidden></div><div id="root" class="dil-root"></div><script type="application/json" id="payload">${inertJson(payload)}</script><script type="application/json" id="worker-source">${inertJson(BUNDLE.worker)}</script><script>${BUNDLE.js.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
 }
 
 function readTheme(el, includeBackground = false) {
@@ -56,12 +65,14 @@ module.exports = class ChatGPTDil extends Plugin {
       if (!checking) void this.convertFile(file, true, true).catch(e => this.showError(e));
       return true;
     }});
-    this.addCommand({ id: 'export-diagrams', name: '导出当前笔记的全部 DIL 图', checkCallback: checking => {
-      const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-      if (!view?.file || this.exporting) return false;
-      if (!checking) void this.exportCurrentNote(view).catch(error => this.showError(error));
-      return true;
-    }});
+    if (Platform.isDesktopApp) {
+      this.addCommand({ id: 'export-diagrams', name: '导出当前笔记的全部 DIL 图', checkCallback: checking => {
+        const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+        if (!view?.file || this.exporting) return false;
+        if (!checking) void this.exportCurrentNote(view).catch(error => this.showError(error));
+        return true;
+      }});
+    }
     this.registerEvent(this.app.vault.on('create', file => { if (this.app.workspace.layoutReady) this.queueImport(file); }));
     this.registerEvent(this.app.vault.on('modify', file => { if (this.app.workspace.getActiveFile()?.path === file.path) this.queueImport(file); }));
     this.registerEvent(this.app.workspace.on('file-open', file => this.queueImport(file)));
@@ -86,6 +97,7 @@ module.exports = class ChatGPTDil extends Plugin {
   }
 
   async exportCurrentNote(view) {
+    if (!Platform.isDesktopApp) return;
     this.exporting = true;
     let notice;
     try {
@@ -102,6 +114,7 @@ module.exports = class ChatGPTDil extends Plugin {
         return;
       }
       const remote = require('@electron/remote');
+      const { exportDiagrams } = require('./export');
       const theme = readTheme(view.contentEl, true);
       const formulaLayout = this.currentFormulaLayout();
       const result = await exportDiagrams({
@@ -117,7 +130,7 @@ module.exports = class ChatGPTDil extends Plugin {
           const body = source.trimEnd();
           const states = this.data.states;
           const state = states[hash(source)] ?? states[hash(body)] ?? states[hash(body + '\n')];
-          return frameHtml(source, state, crypto.randomBytes(16).toString('hex'), formulaLayout, theme, { title });
+          return frameHtml(source, state, frameToken(), formulaLayout, theme, { title });
         },
       });
       if (!result || !this.loaded) return;
@@ -243,7 +256,7 @@ module.exports = class ChatGPTDil extends Plugin {
     const observer=new IntersectionObserver(entries=>{
       for (const entry of entries) {
         if (entry.isIntersecting && !frame) {
-          token=crypto.randomBytes(16).toString('hex');
+          token=frameToken();
           frame=el.createEl('iframe',{cls:'chatgpt-dil-frame',attr:{sandbox:'allow-scripts',title:'ChatGPT 离线交互图',referrerpolicy:'no-referrer'}});
           frame.style.height=height+'px';el.insertBefore(frame,status);
           missing.clear();status.hidden=false;status.textContent='正在本地渲染交互图…';
@@ -313,22 +326,24 @@ class DilSettings extends PluginSettingTab {
         .setValue(this.plugin.data.settings.formulaScaleScope)
         .onChange(value => updateFormulaSetting('formulaScaleScope', value)));
     scopeSetting.settingEl.style.display = this.plugin.data.settings.formulaOverflow === 'scale' ? '' : 'none';
-    new Setting(el).setName('DIL 图导出格式').setHeading();
-    const descriptions = {
-      html: '可离线打开并操作受支持的交互组件。',
-      png: '无损图片，适合公式和文字。',
-      jpeg: '压缩图片，文件扩展名为 .jpeg。',
-      svg: '可缩放的静态图片，适合在支持 SVG 内嵌 HTML 的浏览器中打开。',
-    };
-    for (const format of EXPORT_FORMATS) {
-      new Setting(el).setName(`导出 ${format.toUpperCase()}`).setDesc(descriptions[format])
-        .addToggle(toggle => toggle.setValue(this.plugin.data.settings.exportFormats.includes(format)).onChange(async enabled => {
-          const formats = new Set(this.plugin.data.settings.exportFormats);
-          if (enabled) formats.add(format);
-          else formats.delete(format);
-          this.plugin.data.settings.exportFormats = [...formats];
-          await this.plugin.persist();
-        }));
+    if (Platform.isDesktopApp) {
+      new Setting(el).setName('DIL 图导出格式').setHeading();
+      const descriptions = {
+        html: '可离线打开并操作受支持的交互组件。',
+        png: '无损图片，适合公式和文字。',
+        jpeg: '压缩图片，文件扩展名为 .jpeg。',
+        svg: '可缩放的静态图片，适合在支持 SVG 内嵌 HTML 的浏览器中打开。',
+      };
+      for (const format of EXPORT_FORMATS) {
+        new Setting(el).setName(`导出 ${format.toUpperCase()}`).setDesc(descriptions[format])
+          .addToggle(toggle => toggle.setValue(this.plugin.data.settings.exportFormats.includes(format)).onChange(async enabled => {
+            const formats = new Set(this.plugin.data.settings.exportFormats);
+            if (enabled) formats.add(format);
+            else formats.delete(format);
+            this.plugin.data.settings.exportFormats = [...formats];
+            await this.plugin.persist();
+          }));
+      }
     }
     new Setting(el).setName('文件选择器的导入文件夹').setDesc('相对于当前仓库。直接拖入仓库的文件仍保存在其原目录。').addText(t=>t.setValue(this.plugin.data.settings.importFolder).onChange(async v=>{this.plugin.data.settings.importFolder=v;await this.plugin.persist();}));
   }

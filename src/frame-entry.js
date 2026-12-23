@@ -1,4 +1,5 @@
 import { mount, FACTORIES } from '../vendor/renderer/index.js';
+import { setLucideIcons } from '../vendor/renderer/icons.js';
 import katex from 'katex';
 import {installSpecialComponents} from './special-components.js';
 import { layoutFormulas, setSvgFontSize } from './formula-layout.js';
@@ -59,6 +60,7 @@ FACTORIES.text = (props) => {
 };
 
 const payload = JSON.parse(document.getElementById('payload').textContent);
+setLucideIcons(payload.icons);
 const root = document.getElementById('root');
 let formulaSettings = payload.formulaLayout;
 let layoutRequest = 0;
@@ -102,11 +104,10 @@ window.addEventListener('message', event => {
 });
 const errorBox = document.getElementById('error');
 const workerSource = JSON.parse(document.getElementById('worker-source').textContent);
-const workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
-const worker = new Worker(workerUrl, { name: 'chatgpt-dil-offline' });
 const data = new MessageChannel();
 const control = new MessageChannel();
 let view;
+let worker, workerUrl;
 let watchdog;
 let latestState = payload.state || {};
 const report = obj => parent.postMessage({ channel: 'obsidian-chatgpt-dil', token: payload.token, ...obj }, '*');
@@ -119,7 +120,19 @@ installSpecialComponents(FACTORIES,{
 });
 const resize = () => report({ type: 'height', height: Math.ceil(root.getBoundingClientRect().height + (errorBox.hidden ? 0 : errorBox.getBoundingClientRect().height) + 8) });
 const fail = message => { errorBox.hidden = false; errorBox.textContent = message; report({ type: 'error', message }); resize(); };
-const arm = () => { clearTimeout(watchdog); watchdog = setTimeout(() => { worker.terminate(); fail('交互计算超时；源码已保留。'); }, 4000); };
+function failWorker(message) {
+  clearTimeout(watchdog);
+  worker?.terminate();
+  if (!view && payload.compiled.fallbackMarkdown) {
+    root.textContent = payload.compiled.fallbackMarkdown;
+    root.style.whiteSpace = 'pre-wrap';
+  }
+  fail(message);
+}
+const arm = () => {
+  clearTimeout(watchdog);
+  watchdog = setTimeout(() => failWorker('交互计算超时；源码已保留。'), 4000);
+};
 data.port1.onmessage = e => {
   const m = e.data;
   if (m.kind === 'snapshot') {
@@ -142,10 +155,20 @@ data.port1.onmessage = e => {
     clearTimeout(watchdog); fail(m.error?.message || '渲染失败');
   }
 };
-data.port1.start(); control.port1.start();
-worker.postMessage({ __dilWorker: true, kind: 'initializeControl', protocolVersion: 1 }, [control.port2]);
-arm();
-worker.postMessage({ __dilWorker: true, kind: 'createRunner', protocolVersion: 1, runnerId: payload.token, compiledDil: payload.compiled.code, constants: payload.compiled.constants, appData: payload.compiled.appData, initialState: latestState }, [data.port2]);
+try {
+  workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
+  worker = new Worker(workerUrl, { name: 'chatgpt-dil-offline' });
+  worker.addEventListener('error', event => {
+    event.preventDefault();
+    failWorker('当前环境无法运行 DIL 交互；源码已保留。');
+  });
+  data.port1.start(); control.port1.start();
+  worker.postMessage({ __dilWorker: true, kind: 'initializeControl', protocolVersion: 1 }, [control.port2]);
+  arm();
+  worker.postMessage({ __dilWorker: true, kind: 'createRunner', protocolVersion: 1, runnerId: payload.token, compiledDil: payload.compiled.code, constants: payload.compiled.constants, appData: payload.compiled.appData, initialState: latestState }, [data.port2]);
+} catch {
+  failWorker('当前环境无法启动 DIL 交互；源码已保留。');
+}
 let previousWidth;
 new ResizeObserver(([entry]) => {
   resize();
@@ -159,6 +182,6 @@ document.fonts.addEventListener('loadingdone', scheduleLayout);
 window.addEventListener('pagehide', () => {
   if (layoutRequest) cancelAnimationFrame(layoutRequest);
   clearTimeout(watchdog);
-  worker.terminate();
-  URL.revokeObjectURL(workerUrl);
+  worker?.terminate();
+  if (workerUrl) URL.revokeObjectURL(workerUrl);
 });

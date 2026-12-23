@@ -50,6 +50,8 @@ function createGenerator() {
   const constants = {};
   let constSeq = 0;
   const components = new Set();
+  const iconNames = new Set();
+  let hasDynamicIcon = false;
   const shims = new Set();
   const resolutions = {};
   let hostSeq = 0;
@@ -132,6 +134,11 @@ function createGenerator() {
   const genElement = (node) => {
     const kind = kindOf(node.name);
     const props = [];
+    if (node.name === 'icon') {
+      const name = node.attrs.findLast(attr => attr.name === 'name');
+      if (name?.kind === 'string') iconNames.add(name.value);
+      else if (name?.kind === 'expr' || name?.kind === 'raw') hasDynamicIcon = true;
+    }
     if (kind === 'shim') shims.add(node.name);
     if (kind === 'host') {
       components.add(node.name);
@@ -160,6 +167,7 @@ function createGenerator() {
         tree: genBranch(nodes),
         constants,
         components: [...components],
+        iconNames: hasDynamicIcon ? null : [...iconNames],
         shimSources: [...shims].map((name) => SHIMS[name].source),
         resolutions,
         invalid,

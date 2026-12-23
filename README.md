@@ -14,9 +14,11 @@ Render supported ChatGPT interactive diagrams and charts in Obsidian, offline. I
 
 **图片与附件：** 请把导出的图片和附件一起复制进仓库，并保留 Markdown 的相对路径。插件不会访问你的 ChatGPT 账号，也无法从只有“附件名称”的导出中恢复未下载的文件。如果附件名称对应的图片文件就在笔记同目录，会自动补上图片嵌入。文件选择器只导入所选 Markdown，不会自动复制电脑上未选择的附件目录。
 
+**移动端预览：** Android 和 iOS 可安装同一个插件包，在阅读视图离线查看 DIL 图并使用受支持的触摸控件。iOS / iPadOS 需要 16.4 或更新版本。本版已在 Chromium 和 WebKit 中按手机尺寸验证。HTML、PNG、JPEG 和 SVG 图表文件导出在桌面端提供。
+
 ## Install
 
-Requires **desktop Obsidian 1.12.7 or newer**. Mobile is not supported.
+Requires **Obsidian 1.12.7 or newer**. The same package supports desktop and provides an Android and iOS preview. iOS and iPadOS require version 16.4 or newer. Preview validation used Chromium and WebKit with mobile device profiles.
 
 ### Manual install
 
@@ -39,7 +41,7 @@ Add `lifavor/chatgpt-dil-local` in BRAT, select the fork release, and enable the
 - The frame's Content Security Policy blocks network requests. Scripts, styles, KaTeX fonts, and the renderer are bundled for offline use. External media inside a DIL frame is deliberately not loaded.
 - Preserves interaction state locally in the plugin's `data.json`. There is no telemetry, remote service, or self-updater.
 - Loads frames near the viewport and releases offscreen Workers, so long conversations do not start hundreds of active sandboxes at once.
-- In the plugin settings, select one or more export formats from HTML, PNG, JPEG and SVG. HTML and PNG are enabled by default.
+- On desktop, select one or more export formats from HTML, PNG, JPEG and SVG in the plugin settings. HTML and PNG are enabled by default.
 - Run **ChatGPT DIL Local → 导出当前笔记的全部 DIL 图** from the Obsidian command palette and choose an output folder. The command exports each DIL block in the active note, including blocks outside the visible viewport. HTML retains supported offline interactions. The images use the current Obsidian theme and saved widget state. SVG uses embedded HTML for layout and requires a compatible viewer such as Chromium.
 - Normal Markdown image/link behavior is still controlled by Obsidian. As with other desktop plugins, the plugin itself has host application permissions; iframe isolation is not a claim that the plugin has no vault access.
 

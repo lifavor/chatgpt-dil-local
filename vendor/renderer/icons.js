@@ -65,13 +65,23 @@ const PATHS = {
 
 const FALLBACK = '<circle cx="12" cy="12" r="3"/>';
 const SIZES = { xs: 12, sm: 14, md: 16, lg: 20, xl: 24 };
+let lucideIcons = {};
+
+export function setLucideIcons(icons) {
+  lucideIcons = icons;
+}
 
 /** SVG markup for an icon; `size` is a token or a pixel number. */
 export function iconSvg(name, size) {
-  const px = typeof size === 'number' ? size : SIZES[size] || 16;
+  const px = typeof size === 'number' ? size : Object.hasOwn(SIZES, size) ? SIZES[size] : 16;
+  let path = FALLBACK;
+  if (typeof name === 'string') {
+    if (Object.hasOwn(PATHS, name)) path = PATHS[name];
+    else if (Object.hasOwn(lucideIcons, name)) path = lucideIcons[name];
+  }
   return (
     `<svg viewBox="0 0 24 24" width="${px}" height="${px}" fill="none" stroke="currentColor" ` +
-    `stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name] || FALLBACK}</svg>`
+    `stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`
   );
 }
 

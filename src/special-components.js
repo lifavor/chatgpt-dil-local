@@ -77,7 +77,9 @@ export function installSpecialComponents(factories,{readState,writeState}) {
       inspectSlider.min=String(-range);inspectSlider.max=String(range);inspectSlider.step=String(range/200);node.dataset.range=String(range);inspectAt(0);
     }
     for(const [name,factor]of [['放大',1/1.5],['缩小',1.5],['重置',0]]){const button=el('button',name);button.type='button';toolbar.append(button);button.addEventListener('click',()=>{range=factor?clamp(range*factor,0.05,10000):4;draw();save();});}
-    graph.addEventListener('pointermove',e=>{const r=graph.getBoundingClientRect(),pixel=(e.clientX-r.left)/r.width*720;inspectAt(clamp((pixel-54)/644*2*range-range,-range,range));});
+    const inspectPointer = e => {const r=graph.getBoundingClientRect(),pixel=(e.clientX-r.left)/r.width*720;inspectAt(clamp((pixel-54)/644*2*range-range,-range,range));};
+    graph.addEventListener('pointerdown', inspectPointer);
+    graph.addEventListener('pointermove', inspectPointer);
     inspectSlider.addEventListener('input',()=>inspectAt(Number(inspectSlider.value)));
     draw();return {node,update(){}};
   };

@@ -32,7 +32,14 @@
   --dil-chart-4: #ef4444;
   --dil-chart-5: #8b5cf6;
   --dil-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 2px 8px rgba(0, 0, 0, 0.04);
-  --dil-focus: 0 0 0 3px rgba(13, 13, 13, 0.08);
+  --dil-focus-ring: var(--dil-info);
+  --dil-radius-xs: 4px;
+  --dil-radius-sm: 8px;
+  --dil-radius-md: 12px;
+  --dil-radius-lg: 16px;
+  --dil-radius-xl: 20px;
+  --dil-radius-2xl: 24px;
+  --dil-radius-full: 999px;
 
   color: var(--dil-text);
   font: 400 15px/1.65 ui-sans-serif, -apple-system, system-ui, "Segoe UI", "PingFang SC",
@@ -65,7 +72,6 @@
   --dil-chart-4: #f87171;
   --dil-chart-5: #a78bfa;
   --dil-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --dil-focus: 0 0 0 3px rgba(255, 255, 255, 0.1);
 }
 
 .dil-root *,
@@ -100,6 +106,7 @@
 .dil-title-xl { font-size: 28px; letter-spacing: -0.02em; }
 .dil-title-2xl { font-size: 34px; letter-spacing: -0.025em; }
 
+.dil-size-2xs { font-size: 10px; }
 .dil-size-xs { font-size: 12px; }
 .dil-size-sm { font-size: 13.5px; }
 .dil-size-md { font-size: 15px; }
@@ -134,15 +141,18 @@
 .dil-row:not([style*="gap"]) { gap: 8px; }
 .dil-wrap { flex-wrap: wrap; }
 .dil-flex { flex: 1 1 0%; min-width: 0; }
+.dil-row > .dil-flex:has(> .dil-text:only-child) { min-width: min-content; }
+.dil-row > .dil-flex > .dil-text:only-child { overflow-wrap: break-word; }
 .dil-clip { overflow: hidden; }
 
 .dil-border { border: 1px solid var(--dil-border); }
-.dil-radius-sm { border-radius: 8px; }
-.dil-radius-md { border-radius: 12px; }
-.dil-radius-lg { border-radius: 16px; }
-.dil-radius-xl { border-radius: 20px; }
-.dil-radius-2xl { border-radius: 24px; }
-.dil-radius-full { border-radius: 999px; }
+.dil-radius-xs { border-radius: var(--dil-radius-xs); }
+.dil-radius-sm { border-radius: var(--dil-radius-sm); }
+.dil-radius-md { border-radius: var(--dil-radius-md); }
+.dil-radius-lg { border-radius: var(--dil-radius-lg); }
+.dil-radius-xl { border-radius: var(--dil-radius-xl); }
+.dil-radius-2xl { border-radius: var(--dil-radius-2xl); }
+.dil-radius-full { border-radius: var(--dil-radius-full); }
 
 .dil-bg-surface { background: var(--dil-surface-2); }
 .dil-bg-raised { background: var(--dil-surface); box-shadow: var(--dil-shadow); }
@@ -222,7 +232,6 @@
   transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease;
 }
 .dil-button .dil-icon { color: inherit; }
-.dil-button:focus-visible { outline: none; box-shadow: var(--dil-focus); }
 .dil-button:disabled { opacity: 0.4; cursor: not-allowed; }
 .dil-variant-solid { background: var(--dil-accent); color: var(--dil-accent-fg); }
 .dil-variant-solid:hover:not(:disabled) { opacity: 0.85; }
@@ -253,7 +262,7 @@
   outline: none;
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
-.dil-input:focus { border-color: var(--dil-text-tertiary); box-shadow: var(--dil-focus); }
+.dil-input:focus { border-color: var(--dil-text-tertiary); }
 .dil-input::placeholder { color: var(--dil-text-tertiary); }
 .dil-textarea { resize: vertical; line-height: 1.55; }
 
@@ -282,7 +291,6 @@
   transition: background 120ms ease, border-color 120ms ease;
 }
 .dil-checkbox:hover .dil-checkbox-box { border-color: var(--dil-text-tertiary); }
-.dil-checkbox input:focus-visible + .dil-checkbox-box { box-shadow: var(--dil-focus); }
 .dil-checked .dil-checkbox-box { background: var(--dil-accent); border-color: var(--dil-accent); color: var(--dil-accent-fg); }
 .dil-checkbox-body { min-width: 0; }
 .dil-checkbox.dil-done .dil-checkbox-body { text-decoration: line-through; color: var(--dil-text-tertiary); }
@@ -321,7 +329,6 @@
   cursor: pointer;
   outline: none;
 }
-.dil-select select:focus { box-shadow: var(--dil-focus); }
 .dil-select-chevron { position: absolute; right: 12px; pointer-events: none; display: inline-flex; color: var(--dil-text-tertiary); }
 
 .dil-segmented {
@@ -388,7 +395,18 @@
 }
 .dil-slider input::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--dil-surface); border: 1px solid var(--dil-border-strong); }
 .dil-slider input:active::-webkit-slider-thumb { transform: scale(1.12); }
-.dil-slider input:focus-visible::-webkit-slider-thumb { box-shadow: var(--dil-focus); }
+
+.dil-button:focus-visible,
+.dil-input:focus-visible,
+.dil-checkbox input:focus-visible + .dil-checkbox-box,
+.dil-radio input:focus-visible + .dil-radio-dot,
+.dil-select select:focus-visible,
+.dil-slider input:focus-visible,
+.dil-segmented-item:focus-visible {
+  outline: 2px solid var(--dil-focus-ring);
+  outline-offset: 2px;
+}
+.dil-segmented-item:focus-visible { outline-offset: -2px; }
 
 .dil-progress { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .dil-progress-head { display: flex; justify-content: space-between; font-size: 13px; color: var(--dil-text-secondary); }

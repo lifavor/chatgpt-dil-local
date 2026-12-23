@@ -2,6 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 const fs = require('node:fs');
+const { createHash } = require('node:crypto');
 class TFile { constructor(path) { this.path=path;this.extension='md';this.basename=path.split('/').pop().replace(/\.md$/,'');this.parent={path:path.includes('/')?path.slice(0,path.lastIndexOf('/')):''}; } }
 const originalLoad=Module._load;
 Module._load=function(id,...args){ if(id==='obsidian') return {Plugin:class{},MarkdownRenderChild:class{},PluginSettingTab:class{},Setting:class{},Notice:class{},TFile,normalizePath:s=>s.replace(/^\//,'').replace(/\/+/g,'/')};return originalLoad.call(this,id,...args); };
@@ -20,11 +21,13 @@ function setup() {
 }
 test('raw file import preserves source and relative links, opens generated note and deduplicates',async()=>{
   const {p,vault,contents,opened}=setup();
-  const source='![local](assets/example.png)\n\n<box><text>Sample</text></box>';
+  const source='![local](assets/example.png)\n\n<box><text>移动端 🧪</text></box>';
   const raw=await vault.create('imports/raw.md',source);
   const out=await p.convertFile(raw,true);
   assert.equal(contents.get(raw.path),source);assert.equal(out.path,'imports/raw · DIL.md');
   assert.match(contents.get(out.path),/!\[local\]\(assets\/example.png\)/);
+  assert.equal(p.data.imports[raw.path].sourceHash,createHash('sha256').update(source).digest('hex'));
+  assert.equal(p.data.imports[raw.path].outputHash,createHash('sha256').update(contents.get(out.path)).digest('hex'));
   assert.deepEqual(opened,[out.path]);
   assert.equal((await p.convertFile(raw,true)).path,out.path);assert.equal(contents.size,2);
 });

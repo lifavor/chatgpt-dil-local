@@ -5,6 +5,12 @@ function snapshotSvg(width, height) {
   svg.setAttribute('width', width);
   svg.setAttribute('height', height);
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  const iconLicense = document.getElementById('icon-license');
+  if (iconLicense) {
+    const metadata = document.createElementNS(svgNS, 'metadata');
+    metadata.textContent = JSON.parse(iconLicense.textContent);
+    svg.append(metadata);
+  }
   const foreignObject = document.createElementNS(svgNS, 'foreignObject');
   foreignObject.setAttribute('width', '100%');
   foreignObject.setAttribute('height', '100%');

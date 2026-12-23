@@ -8,9 +8,9 @@
  * fragment here, and replacing the bad ones with a safe placeholder, turns that
  * into one missing value.
  *
- * Only *compiles* the fragment (vm.Script with a wrapper); nothing is executed.
+ * The parser checks syntax without executing the fragment.
  */
-const vm = require('node:vm');
+const { parse } = require('acorn');
 
 const cache = new Map();
 const CACHE_LIMIT = 4000;
@@ -20,7 +20,7 @@ function parses(wrapped) {
   let ok = true;
   try {
     // wrap in a function so `return`, and top-level `await` errors, behave as in the sandbox
-    new vm.Script(`(function(){${wrapped}\n})`);
+    parse(`(function(){${wrapped}\n})`, { ecmaVersion: 'latest' });
   } catch {
     ok = false;
   }
